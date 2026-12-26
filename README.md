@@ -47,3 +47,5 @@ python3 scanner.py                  # sab coins
 - Alerts kam lekin saaf honge. Quality, quantity se pehle.
 
 Ye sirf scanner hai, financial advice nahi. Trade apni tehqeeq se karo.
+
+Website: https://cursoraiforwork99-debug.github.io/Mexc-1D-scaner/
