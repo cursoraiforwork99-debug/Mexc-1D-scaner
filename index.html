@@ -37,8 +37,11 @@
   .spark { margin-top:6px; }
   .empty { text-align:center; padding:38px 16px; background:#111722; border:1px solid #1e2939; border-radius:16px; color:#93a0b4; line-height:1.6; }
   .empty b { color:#e8ecf3; display:block; font-size:17px; margin-bottom:6px; }
-  .scanbtn { display:block; text-align:center; background:#f5b544; color:#14100a; font-weight:800; font-size:16px; padding:14px; border-radius:14px; text-decoration:none; margin:14px 0 4px; }
+  .scanbtn { display:block; width:100%; text-align:center; background:#f5b544; color:#14100a; font-weight:800; font-size:16px; padding:14px; border:none; border-radius:14px; text-decoration:none; margin:14px 0 4px; cursor:pointer; }
   .scanbtn:active { opacity:.85; }
+  .scanbtn:disabled { opacity:.55; }
+  .progress { display:none; height:8px; background:#1a2233; border-radius:999px; overflow:hidden; margin:10px 0 4px; }
+  .progress > div { height:100%; width:0%; background:#2ebd85; border-radius:999px; transition:width .6s ease; }
   .scanhint { color:#7c879c; font-size:12.5px; text-align:center; margin:6px 0 2px; line-height:1.5; }
   .note { color:#7c879c; font-size:13px; line-height:1.65; margin-top:22px; }
   .note b { color:#aeb9ca; }
@@ -59,8 +62,9 @@
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
-  <a class="scanbtn" href="https://github.com/cursoraiforwork99-debug/Mexc-1D-scaner/actions/workflows/scan.yml" target="_blank" rel="noopener">Abhi Scan Karo</a>
-  <div class="scanhint">Button GitHub kholega — wahan <b>Run workflow</b> dabao, 2-3 minute baad app refresh karo, naye alerts aa jayenge.</div>
+  <button class="scanbtn" id="scanBtn">Abhi Scan Karo</button>
+  <div class="progress" id="scanProgress"><div id="scanBar"></div></div>
+  <div class="scanhint" id="scanHint">Button dabao, scan yahin shuru ho jayega.</div>
 
   <div class="tabs" id="tabs">
     <button class="tab active" data-f="all">Sab</button>
@@ -250,7 +254,8 @@ document.getElementById("tabs").addEventListener("click", function (e) {
 document.getElementById("search").addEventListener("input", render);
 document.getElementById("sort").addEventListener("change", render);
 
-fetch("alerts.json?v=" + Date.now())
+function loadAlerts() {
+return fetch("alerts.json?v=" + Date.now())
   .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(function (d) {
     DATA = d;
@@ -276,6 +281,79 @@ fetch("alerts.json?v=" + Date.now())
     document.getElementById("list").innerHTML =
       '<div class="empty"><b>Alerts abhi tayyar nahi</b>Pehla scan abhi chal raha hai ya alerts.json nahi mila. Thodi der baad page refresh karo.</div>';
   });
+}
+loadAlerts();
+
+var GH_API = "https://api.github.com/repos/cursoraiforwork99-debug/Mexc-1D-scaner";
+function ghHeaders(token) {
+  return { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json" };
+}
+document.getElementById("scanBtn").addEventListener("click", function () {
+  var btn = document.getElementById("scanBtn");
+  var hint = document.getElementById("scanHint");
+  var prog = document.getElementById("scanProgress");
+  var bar = document.getElementById("scanBar");
+  var token = localStorage.getItem("mexc_scan_token") || "";
+  if (!token) {
+    token = (window.prompt("Pehli dafa GitHub token paste karo (sirf is phone mein save hoga):") || "").trim();
+    if (!token) { hint.textContent = "Token ke baghair scan nahi chal sakta."; return; }
+    localStorage.setItem("mexc_scan_token", token);
+  }
+  btn.disabled = true;
+  btn.textContent = "Scan shuru ho raha hai…";
+  prog.style.display = "block";
+  bar.style.width = "8%";
+  hint.textContent = "GitHub ko scan ka keh diya hai…";
+  var startedAt = Date.now();
+  fetch(GH_API + "/actions/workflows/scan.yml/dispatches", {
+    method: "POST", headers: ghHeaders(token), body: JSON.stringify({ ref: "main" })
+  }).then(function (r) {
+    if (r.status === 401 || r.status === 403) {
+      localStorage.removeItem("mexc_scan_token");
+      throw new Error("Token sahi nahi ya permission nahi — button dobara dabao aur sahi token paste karo.");
+    }
+    if (!r.ok) throw new Error("Scan shuru nahi hua (" + r.status + "). Dobara try karo.");
+    btn.textContent = "Scan chal raha hai…";
+    var timer = setInterval(function () {
+      var secs = Math.round((Date.now() - startedAt) / 1000);
+      var pct = Math.min(92, 8 + secs * 0.55);
+      bar.style.width = pct + "%";
+      hint.textContent = "Coins check ho rahe hain… " + secs + " second hue. Page band na karo.";
+      fetch(GH_API + "/actions/runs?event=workflow_dispatch&per_page=1", { headers: ghHeaders(token) })
+        .then(function (r2) { return r2.json(); })
+        .then(function (d) {
+          var run = d.workflow_runs && d.workflow_runs[0];
+          if (!run || new Date(run.created_at).getTime() < startedAt - 60000) return;
+          if (run.status === "completed") {
+            clearInterval(timer);
+            bar.style.width = "100%";
+            if (run.conclusion === "success") {
+              hint.textContent = "Scan mukammal! Naye alerts load ho rahe hain…";
+              setTimeout(function () {
+                loadAlerts().then(function () {
+                  btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+                  prog.style.display = "none"; bar.style.width = "0%";
+                  hint.textContent = "Ho gaya — alerts taaza hain.";
+                });
+              }, 4000);
+            } else {
+              btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+              hint.textContent = "Scan mein masla aaya. Dobara try karo.";
+            }
+          }
+        }).catch(function () {});
+      if (secs > 600) {
+        clearInterval(timer);
+        btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+        hint.textContent = "Scan zyada dair le raha hai — page refresh karke dekho.";
+      }
+    }, 5000);
+  }).catch(function (e) {
+    btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+    prog.style.display = "none"; bar.style.width = "0%";
+    hint.textContent = e.message;
+  });
+});
 </script>
 </body>
 </html>
