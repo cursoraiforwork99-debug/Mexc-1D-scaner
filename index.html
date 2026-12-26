@@ -166,7 +166,8 @@ function render() {
       '<div class="card-top"><div>' +
         '<div class="coin">' + esc(a.coin) + '</div>' +
         '<span class="badge ' + a.type + '">' + esc(badgeText(a)) + '</span>' +
-        '<div class="detail">' + esc(a.date) + ' · ' + esc(a.detail) + '</div>' +
+        '<div class="detail">' + esc(a.date) + ' · ' + esc(a.detail) +
+          (a.signal_close ? '<br>Signal close: ' + fmtPrice(a.signal_close) : '') + '</div>' +
       '</div><div class="price">' +
         '<div class="p">' + fmtPrice(a.price) + '</div>' +
         '<div class="chg ' + chgCls + '">' + chgSign + a.change_pct.toFixed(2) + '%</div>' +

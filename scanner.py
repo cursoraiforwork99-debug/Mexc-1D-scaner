@@ -46,10 +46,18 @@ def fetch_json(path, retries=3, timeout=12):
     raise last
 
 
+PRICES = {}
+
+
 def get_symbols(limit):
     data = fetch_json("/api/v1/contract/ticker")
     rows = [r for r in data.get("data", []) if str(r.get("symbol", "")).endswith("_USDT")]
     rows.sort(key=lambda r: float(r.get("amount24") or 0), reverse=True)
+    for r in rows:
+        try:
+            PRICES[r["symbol"]] = float(r.get("lastPrice"))
+        except (TypeError, ValueError):
+            pass
     symbols = [r["symbol"] for r in rows]
     return symbols[:limit] if limit > 0 else symbols
 
@@ -310,7 +318,8 @@ def scan_coin(symbol):
             "coin": coin,
             "type": p["type"],
             "side": p["side"],
-            "price": rnd(sig["c"]),
+            "price": rnd(PRICES.get(symbol) or sig["c"]),
+            "signal_close": rnd(sig["c"]),
             "change_pct": round(change_pct, 2),
             "date": date,
             "detail": p["detail"],
