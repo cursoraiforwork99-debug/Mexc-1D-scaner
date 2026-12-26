@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MEXC Scanner — 1D Alerts</title>
+<meta name="theme-color" content="#0b0e14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#0b0e14; color:#e8ecf3; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px 14px 40px; max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  .sub { color:#93a0b4; font-size: 14px; line-height:1.5; }
+  .meta { margin-top: 10px; font-size: 14px; color:#c6cfdd; line-height:1.6; }
+  .meta b { color:#fff; }
+  .fresh { color:#2fd08c; font-size:14px; margin-top:2px; line-height:1.5; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 12px; }
+  .tab { border:1px solid #263145; background:#141a26; color:#c6cfdd; border-radius:999px; padding:9px 14px; font-size:14px; font-weight:600; cursor:pointer; }
+  .tab.active { background:#f5b53f; color:#171106; border-color:#f5b53f; }
+  .row { display:flex; gap:10px; margin-bottom:14px; }
+  input[type=search] { flex:1; min-width:0; background:#141a26; border:1px solid #263145; border-radius:12px; color:#e8ecf3; padding:12px; font-size:15px; }
+  select { background:#141a26; border:1px solid #263145; border-radius:12px; color:#e8ecf3; padding:12px 8px; font-size:14px; }
+  .card { background:#111722; border:1px solid #1e2939; border-radius:16px; padding:14px; margin-bottom:10px; cursor:pointer; }
+  .card:active { background:#16202f; }
+  .card-top { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  .coin { font-size:20px; font-weight:800; }
+  .badge { display:inline-block; margin-top:6px; padding:4px 10px; border-radius:999px; font-size:12.5px; font-weight:700; }
+  .badge.break { background:#123528; color:#2fd08c; }
+  .badge.touch { background:#3a2c10; color:#f5b53f; }
+  .badge.doji { background:#17304a; color:#6db3f2; }
+  .detail { color:#93a0b4; font-size:13px; margin-top:7px; }
+  .price { text-align:right; }
+  .price .p { font-size:17px; font-weight:700; }
+  .price .chg { font-size:13px; margin-top:2px; }
+  .up { color:#2fd08c; } .down { color:#f6465d; }
+  .spark { margin-top:6px; }
+  .empty { text-align:center; padding:38px 16px; background:#111722; border:1px solid #1e2939; border-radius:16px; color:#93a0b4; line-height:1.6; }
+  .empty b { color:#e8ecf3; display:block; font-size:17px; margin-bottom:6px; }
+  .note { color:#7c879c; font-size:13px; line-height:1.65; margin-top:22px; }
+  .note b { color:#aeb9ca; }
+  #chartView { display:none; }
+  .back { background:#141a26; border:1px solid #263145; color:#e8ecf3; border-radius:999px; width:42px; height:42px; font-size:19px; cursor:pointer; }
+  .chart-head { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .chart-title { font-size:20px; font-weight:800; }
+  .chart-title span { color:#93a0b4; font-weight:500; font-size:14px; }
+  .chart-box { background:#0e131d; border:1px solid #1e2939; border-radius:16px; padding:8px 4px; }
+  svg text { fill:#93a0b4; font-size:11px; font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+
+<div id="listView">
+  <h1>1D Alerts</h1>
+  <div class="sub">MEXC Futures · sirf band 1D candle par · trendline wick touches + doji/green</div>
+  <div class="meta" id="meta">Alerts load ho rahe hain…</div>
+  <div class="fresh" id="fresh"></div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-f="all">Sab</button>
+    <button class="tab" data-f="touch">3 Touch</button>
+    <button class="tab" data-f="break">Break</button>
+    <button class="tab" data-f="doji">Doji+Green</button>
+  </div>
+
+  <div class="row">
+    <input type="search" id="search" placeholder="Coin dhoondo — masalan BTC">
+    <select id="sort">
+      <option value="strength">Mazboot pehle</option>
+      <option value="change">Change zyada pehle</option>
+      <option value="coin">Coin naam se</option>
+    </select>
+  </div>
+
+  <div id="list"></div>
+
+  <div class="note">
+    Trendline sab se bahar wali bare <b>wick tips</b> par baithi hoti hai — jis line ke paar koi wick nikli ho, wo line reject ho jati hai. Jo candle abhi ban rahi hai wo signal mein shamil nahi hoti.
+    <br><br>Ye sirf scanner hai, financial advice nahi.
+  </div>
+</div>
+
+<div id="chartView">
+  <div class="chart-head">
+    <button class="back" id="backBtn" aria-label="Wapas">←</button>
+    <div>
+      <div class="chart-title" id="chartTitle"></div>
+      <div id="chartBadge"></div>
+    </div>
+    <div class="price" style="margin-left:auto" id="chartPrice"></div>
+  </div>
+  <div class="chart-box" id="chartBox"></div>
+  <div class="note" id="chartNote"></div>
+</div>
+
+<script>
+"use strict";
+var DATA = null;
+var filter = "all";
+
+function fmtPrice(p) {
+  if (p === null || p === undefined) return "—";
+  if (Math.abs(p) >= 100) return p.toFixed(2);
+  if (Math.abs(p) >= 1) return p.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  return String(p);
+}
+function badgeText(a) {
+  if (a.type === "break") return "3ra Touch Break · " + (a.side === "resistance" ? "Resistance" : "Support");
+  if (a.type === "touch") return "3 Touch · " + (a.side === "resistance" ? "Resistance" : "Support");
+  return "Doji + Green";
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+function sparkline(candles) {
+  if (!candles || candles.length < 2) return "";
+  var pts = candles.slice(-30).map(function (c) { return c.c; });
+  var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+  var w = 84, h = 26, range = (max - min) || 1;
+  var d = pts.map(function (v, i) {
+    return (i / (pts.length - 1) * w).toFixed(1) + "," + (h - 2 - (v - min) / range * (h - 4)).toFixed(1);
+  }).join(" ");
+  var up = pts[pts.length - 1] >= pts[0];
+  return '<svg class="spark" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><polyline points="' + d + '" fill="none" stroke="' + (up ? "#2fd08c" : "#f6465d") + '" stroke-width="1.6"/></svg>';
+}
+
+function render() {
+  var list = document.getElementById("list");
+  if (!DATA) return;
+  var q = document.getElementById("search").value.trim().toUpperCase();
+  var sort = document.getElementById("sort").value;
+  var items = DATA.alerts.filter(function (a) {
+    if (filter !== "all" && a.type !== filter) return false;
+    if (q && a.coin.toUpperCase().indexOf(q) === -1) return false;
+    return true;
+  });
+  items.sort(function (x, y) {
+    if (sort === "change") return Math.abs(y.change_pct) - Math.abs(x.change_pct);
+    if (sort === "coin") return x.coin.localeCompare(y.coin);
+    return y.strength - x.strength;
+  });
+  if (!items.length) {
+    list.innerHTML = '<div class="empty"><b>Is filter mein koi alert nahi</b>Aaj is type ka saaf setup nahi mila. Kal nayi 1D candle band hone ke baad dobara dekho.</div>';
+    return;
+  }
+  list.innerHTML = items.map(function (a) {
+    var idx = DATA.alerts.indexOf(a);
+    var chgCls = a.change_pct >= 0 ? "up" : "down";
+    var chgSign = a.change_pct >= 0 ? "+" : "";
+    return '<div class="card" data-idx="' + idx + '">' +
+      '<div class="card-top"><div>' +
+        '<div class="coin">' + esc(a.coin) + '</div>' +
+        '<span class="badge ' + a.type + '">' + esc(badgeText(a)) + '</span>' +
+        '<div class="detail">' + esc(a.date) + ' · ' + esc(a.detail) + '</div>' +
+      '</div><div class="price">' +
+        '<div class="p">' + fmtPrice(a.price) + '</div>' +
+        '<div class="chg ' + chgCls + '">' + chgSign + a.change_pct.toFixed(2) + '%</div>' +
+        sparkline(a.candles) +
+      '</div></div></div>';
+  }).join("");
+  Array.prototype.forEach.call(list.querySelectorAll(".card"), function (el) {
+    el.addEventListener("click", function () { openChart(DATA.alerts[Number(el.getAttribute("data-idx"))]); });
+  });
+}
+
+function openChart(a) {
+  document.getElementById("listView").style.display = "none";
+  document.getElementById("chartView").style.display = "block";
+  window.scrollTo(0, 0);
+  document.getElementById("chartTitle").innerHTML = esc(a.coin) + ' <span>/ USDT · MEXC Futures · 1D</span>';
+  document.getElementById("chartBadge").innerHTML = '<span class="badge ' + a.type + '">' + esc(badgeText(a)) + '</span>';
+  var chgCls = a.change_pct >= 0 ? "up" : "down";
+  document.getElementById("chartPrice").innerHTML =
+    '<div class="p">' + fmtPrice(a.price) + '</div><div class="chg ' + chgCls + '">' +
+    (a.change_pct >= 0 ? "+" : "") + a.change_pct.toFixed(2) + '% band candle</div>';
+  document.getElementById("chartBox").innerHTML = buildChart(a);
+  document.getElementById("chartNote").textContent =
+    "Aakhri " + a.candles.length + " band 1D candles" +
+    (a.line ? " · peeli line = trendline, number = wick touch" : " · doji ke baad green close") +
+    " · signal candle: " + a.date;
+}
+
+function buildChart(a) {
+  var cs = a.candles, n = cs.length;
+  var W = 620, H = 380, padL = 8, padR = 64, padT = 26, padB = 26;
+  var iw = W - padL - padR, ih = H - padT - padB;
+  var min = Infinity, max = -Infinity;
+  cs.forEach(function (c) { min = Math.min(min, c.l); max = Math.max(max, c.h); });
+  if (a.line) { min = Math.min(min, a.line.y1, a.line.y2); max = Math.max(max, a.line.y1, a.line.y2); }
+  var pad = (max - min) * 0.06 || 1; min -= pad; max += pad;
+  function X(i) { return padL + (n === 1 ? iw / 2 : i / (n - 1) * iw); }
+  function Y(v) { return padT + (max - v) / (max - min) * ih; }
+  var step = iw / Math.max(n - 1, 1);
+  var bw = Math.max(1.5, Math.min(7, step * 0.62));
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img">';
+  // grid + price labels (4)
+  for (var g = 0; g <= 3; g++) {
+    var v = min + (max - min) * g / 3, y = Y(v);
+    s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#1b2434" stroke-width="1"/>';
+    s += '<text x="' + (W - padR + 6) + '" y="' + (y + 4) + '">' + fmtPrice(v) + '</text>';
+  }
+  // date labels: pehli, darmiyan, aakhri
+  [0, Math.floor((n - 1) / 2), n - 1].forEach(function (i) {
+    var d = new Date(cs[i].t * 1000);
+    var label = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    s += '<text x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + label + '</text>';
+  });
+  // candles
+  cs.forEach(function (c, i) {
+    var up = c.c >= c.o, col = up ? "#2fd08c" : "#f6465d", x = X(i);
+    s += '<line x1="' + x + '" y1="' + Y(c.h) + '" x2="' + x + '" y2="' + Y(c.l) + '" stroke="' + col + '" stroke-width="1"/>';
+    var y1 = Y(Math.max(c.o, c.c)), y2 = Y(Math.min(c.o, c.c));
+    s += '<rect x="' + (x - bw / 2) + '" y="' + y1 + '" width="' + bw + '" height="' + Math.max(1, y2 - y1) + '" fill="' + col + '"/>';
+  });
+  // trendline (sirf ek)
+  if (a.line) {
+    s += '<line x1="' + X(a.line.x1) + '" y1="' + Y(a.line.y1) + '" x2="' + X(a.line.x2) + '" y2="' + Y(a.line.y2) + '" stroke="#f5b53f" stroke-width="2"/>';
+  }
+  // numbered touch markers wick tips par
+  (a.touches || []).forEach(function (t, k) {
+    var x = X(t.i), y = Y(t.price);
+    var above = a.side !== "support";
+    var cy = above ? y - 16 : y + 16;
+    s += '<circle cx="' + x + '" cy="' + y + '" r="3" fill="#f5b53f"/>';
+    s += '<circle cx="' + x + '" cy="' + cy + '" r="10" fill="#f5b53f"/>';
+    s += '<text x="' + x + '" y="' + (cy + 4) + '" text-anchor="middle" style="fill:#171106;font-weight:800;font-size:12px">' + (k + 1) + '</text>';
+  });
+  s += "</svg>";
+  return s;
+}
+
+document.getElementById("backBtn").addEventListener("click", function () {
+  document.getElementById("chartView").style.display = "none";
+  document.getElementById("listView").style.display = "block";
+});
+document.getElementById("tabs").addEventListener("click", function (e) {
+  var btn = e.target.closest(".tab");
+  if (!btn) return;
+  filter = btn.getAttribute("data-f");
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
+    t.classList.toggle("active", t === btn);
+  });
+  render();
+});
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("sort").addEventListener("change", render);
+
+fetch("alerts.json?v=" + Date.now())
+  .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(function (d) {
+    DATA = d;
+    var counts = { all: d.alerts.length, touch: 0, break: 0, doji: 0 };
+    d.alerts.forEach(function (a) { counts[a.type]++; });
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
+      var f = t.getAttribute("data-f");
+      var names = { all: "Sab", touch: "3 Touch", break: "Break", doji: "Doji+Green" };
+      t.textContent = names[f] + " (" + counts[f] + ")";
+    });
+    var when = new Date(d.generated_at);
+    document.getElementById("meta").innerHTML =
+      "Aakhri scan: <b>" + when.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + "</b>" +
+      " · " + d.scanned + " coins check hue" +
+      (d.failed ? " · " + d.failed + " fail" : "") +
+      (d.signal_date ? " · signal candle: " + d.signal_date : "");
+    document.getElementById("fresh").textContent =
+      "Roz 1D candle band hone ke baad scan khud chal jata hai — app kholo, alerts tayyar milenge.";
+    render();
+  })
+  .catch(function () {
+    document.getElementById("meta").textContent = "";
+    document.getElementById("list").innerHTML =
+      '<div class="empty"><b>Alerts abhi tayyar nahi</b>Pehla scan abhi chal raha hai ya alerts.json nahi mila. Thodi der baad page refresh karo.</div>';
+  });
+</script>
+</body>
+</html>
