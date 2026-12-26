@@ -63,6 +63,12 @@
   <div class="fresh" id="fresh"></div>
 
   <button class="scanbtn" id="scanBtn">Abhi Scan Karo</button>
+  <div id="tokenBox" style="display:none;background:#121826;border:1px solid #263145;border-radius:14px;padding:14px;margin-top:10px;">
+    <div style="font-weight:700;margin-bottom:6px;">GitHub token paste karo</div>
+    <div style="color:#93a0b4;font-size:13px;line-height:1.5;margin-bottom:10px;">Sirf pehli dafa hai. Token sirf is phone mein save hoga.</div>
+    <input type="password" id="tokenInput" placeholder="github_pat_…" style="width:100%;box-sizing:border-box;background:#0e131d;border:1px solid #263145;color:#e8ecf3;border-radius:10px;padding:12px;font-size:14px;margin-bottom:10px;">
+    <button class="scanbtn" id="tokenSave" style="margin:0;">Save Karo aur Scan Chalao</button>
+  </div>
   <div class="progress" id="scanProgress"><div id="scanBar"></div></div>
   <div class="scanhint" id="scanHint">Button dabao, scan yahin shuru ho jayega.</div>
 
@@ -288,6 +294,13 @@ var GH_API = "https://api.github.com/repos/cursoraiforwork99-debug/Mexc-1D-scane
 function ghHeaders(token) {
   return { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json" };
 }
+document.getElementById("tokenSave").addEventListener("click", function () {
+  var t = document.getElementById("tokenInput").value.trim();
+  if (!t) { document.getElementById("scanHint").textContent = "Pehle token paste karo."; return; }
+  localStorage.setItem("mexc_scan_token", t);
+  document.getElementById("tokenBox").style.display = "none";
+  document.getElementById("scanBtn").click();
+});
 document.getElementById("scanBtn").addEventListener("click", function () {
   var btn = document.getElementById("scanBtn");
   var hint = document.getElementById("scanHint");
@@ -295,9 +308,10 @@ document.getElementById("scanBtn").addEventListener("click", function () {
   var bar = document.getElementById("scanBar");
   var token = localStorage.getItem("mexc_scan_token") || "";
   if (!token) {
-    token = (window.prompt("Pehli dafa GitHub token paste karo (sirf is phone mein save hoga):") || "").trim();
-    if (!token) { hint.textContent = "Token ke baghair scan nahi chal sakta."; return; }
-    localStorage.setItem("mexc_scan_token", token);
+    document.getElementById("tokenBox").style.display = "block";
+    document.getElementById("tokenInput").focus();
+    hint.textContent = "Upar walay box mein token paste karke Save dabao.";
+    return;
   }
   btn.disabled = true;
   btn.textContent = "Scan shuru ho raha hai…";
