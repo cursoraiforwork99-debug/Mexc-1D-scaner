@@ -36,7 +36,10 @@ def fetch_json(path, retries=3, timeout=12):
             try:
                 req = urllib.request.Request(base + path, headers=HEADERS)
                 with urllib.request.urlopen(req, timeout=timeout) as r:
-                    return json.loads(r.read().decode("utf-8"))
+                    payload = json.loads(r.read().decode("utf-8"))
+                if payload.get("success") is False:
+                    raise RuntimeError(f"MEXC success=false code={payload.get('code')}")
+                return payload
             except Exception as e:  # noqa: BLE001
                 last = e
                 time.sleep(0.6 * (attempt + 1))
@@ -274,6 +277,12 @@ def rnd(v):
 
 def scan_coin(symbol):
     candles = get_candles(symbol)
+    if len(candles) < 10:
+        # MEXC kabhi rate-limit par khaali data de deta hai — ek dafa araam se dobara
+        time.sleep(2)
+        candles = get_candles(symbol)
+    if len(candles) < 10:
+        raise RuntimeError(f"sirf {len(candles)} candles mileen")
     if len(candles) < 60:
         return symbol, []
     sig = candles[-1]
@@ -327,7 +336,8 @@ def main():
     alerts = []
     scanned = 0
     failed = 0
-    with ThreadPoolExecutor(max_workers=20) as ex:
+    failed_symbols = []
+    with ThreadPoolExecutor(max_workers=10) as ex:
         futures = {ex.submit(scan_coin, s): s for s in symbols}
         for fut in as_completed(futures):
             try:
@@ -335,8 +345,21 @@ def main():
                 scanned += 1
                 alerts.extend(found)
             except Exception as e:  # noqa: BLE001
-                failed += 1
+                failed_symbols.append(futures[fut])
                 print(f"fail {futures[fut]}: {e}", file=sys.stderr)
+    if failed_symbols:
+        print(f"Doosri koshish: {len(failed_symbols)} coins araam se dobara", flush=True)
+        time.sleep(5)
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futures = {ex.submit(scan_coin, s): s for s in failed_symbols}
+            for fut in as_completed(futures):
+                try:
+                    _, found = fut.result()
+                    scanned += 1
+                    alerts.extend(found)
+                except Exception as e:  # noqa: BLE001
+                    failed += 1
+                    print(f"fail dobara {futures[fut]}: {e}", file=sys.stderr)
     alerts.sort(key=lambda a: a["strength"], reverse=True)
     signal_date = max((a["date"] for a in alerts), default=None)
     out = {
