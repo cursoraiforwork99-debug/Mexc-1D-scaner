@@ -1,4 +1,4 @@
-.github/workflows/scan.yml
+
 name: MEXC 1D Scan aur Pages Deploy
 
 on:
