@@ -169,7 +169,7 @@ function render() {
         '<div class="detail">' + esc(a.date) + ' · ' + esc(a.detail) +
           (a.signal_close ? '<br>Signal close: ' + fmtPrice(a.signal_close) : '') + '</div>' +
       '</div><div class="price">' +
-        '<div class="p">' + fmtPrice(a.price) + '</div>' +
+        '<div class="p" data-live="' + esc(a.symbol) + '">' + fmtPrice(a.price) + '</div>' +
         '<div class="chg ' + chgCls + '">' + chgSign + a.change_pct.toFixed(2) + '%</div>' +
         sparkline(a.candles) +
       '</div></div></div>';
@@ -187,7 +187,7 @@ function openChart(a) {
   document.getElementById("chartBadge").innerHTML = '<span class="badge ' + a.type + '">' + esc(badgeText(a)) + '</span>';
   var chgCls = a.change_pct >= 0 ? "up" : "down";
   document.getElementById("chartPrice").innerHTML =
-    '<div class="p">' + fmtPrice(a.price) + '</div><div class="chg ' + chgCls + '">' +
+    '<div class="p" data-live="' + esc(a.symbol) + '">' + fmtPrice(a.price) + '</div><div class="chg ' + chgCls + '">' +
     (a.change_pct >= 0 ? "+" : "") + a.change_pct.toFixed(2) + '% band candle</div>';
   document.getElementById("chartBox").innerHTML = buildChart(a);
   document.getElementById("chartNote").textContent =
@@ -282,6 +282,7 @@ return fetch("alerts.json?v=" + Date.now())
     document.getElementById("fresh").textContent =
       "Roz 1D candle band hone ke baad scan khud chal jata hai — app kholo, alerts tayyar milenge.";
     render();
+    startLivePrices();
   })
   .catch(function () {
     document.getElementById("meta").textContent = "";
@@ -290,6 +291,47 @@ return fetch("alerts.json?v=" + Date.now())
   });
 }
 loadAlerts();
+
+var liveWs = null;
+function startLivePrices() {
+  if (!DATA || !DATA.alerts.length) return;
+  var symbols = {};
+  DATA.alerts.forEach(function (a) { symbols[a.symbol] = true; });
+  try { if (liveWs) liveWs.close(); } catch (e) {}
+  var ws;
+  try { ws = new WebSocket("wss://contract.mexc.com/edge"); } catch (e) { return; }
+  liveWs = ws;
+  ws.onopen = function () {
+    Object.keys(symbols).forEach(function (s) {
+      ws.send(JSON.stringify({ method: "sub.ticker", param: { symbol: s } }));
+    });
+    var hint = document.getElementById("scanHint");
+    if (hint && !document.getElementById("scanBtn").disabled) {
+      hint.textContent = "Live price chal rahi hai — button dabao to naya scan bhi ho jayega.";
+    }
+  };
+  ws.onmessage = function (ev) {
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    var d = msg.data || {};
+    var sym = d.symbol || msg.symbol;
+    var price = d.lastPrice;
+    if (!sym || price === undefined) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-live="' + sym + '"]'), function (el) {
+      var old = parseFloat(el.getAttribute("data-v") || "0");
+      el.textContent = fmtPrice(price);
+      el.setAttribute("data-v", price);
+      el.style.color = old && price > old ? "#2ebd85" : (old && price < old ? "#f6465d" : "");
+    });
+    if (DATA) DATA.alerts.forEach(function (a) { if (a.symbol === sym) a.price = price; });
+  };
+  ws.onclose = function () {
+    if (liveWs === ws) setTimeout(startLivePrices, 8000);
+  };
+  setInterval(function () {
+    if (ws.readyState === 1) ws.send(JSON.stringify({ method: "ping" }));
+  }, 20000);
+}
 
 var GH_API = "https://api.github.com/repos/cursoraiforwork99-debug/Mexc-1D-scaner";
 function ghHeaders(token) {
