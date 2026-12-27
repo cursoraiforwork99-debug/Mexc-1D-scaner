@@ -261,8 +261,14 @@ document.getElementById("tabs").addEventListener("click", function (e) {
 document.getElementById("search").addEventListener("input", render);
 document.getElementById("sort").addEventListener("change", render);
 
+var RAW_ALERTS = "https://raw.githubusercontent.com/cursoraiforwork99-debug/Mexc-1D-scaner/main/alerts.json";
 function loadAlerts() {
-return fetch("alerts.json?v=" + Date.now())
+return fetch(RAW_ALERTS + "?v=" + Date.now())
+  .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .catch(function () {
+    return fetch("alerts.json?v=" + Date.now())
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  })
   .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(function (d) {
     DATA = d;
@@ -376,27 +382,18 @@ document.getElementById("scanBtn").addEventListener("click", function () {
       var pct = Math.min(92, 8 + secs * 0.55);
       bar.style.width = pct + "%";
       hint.textContent = "Coins check ho rahe hain… " + secs + " second hue. Page band na karo.";
-      fetch(GH_API + "/actions/runs?event=workflow_dispatch&per_page=1", { headers: ghHeaders(token) })
+      fetch(RAW_ALERTS + "?v=" + Date.now())
         .then(function (r2) { return r2.json(); })
         .then(function (d) {
-          var run = d.workflow_runs && d.workflow_runs[0];
-          if (!run || new Date(run.created_at).getTime() < startedAt - 60000) return;
-          if (run.status === "completed") {
+          if (new Date(d.generated_at).getTime() > startedAt) {
             clearInterval(timer);
             bar.style.width = "100%";
-            if (run.conclusion === "success") {
-              hint.textContent = "Scan mukammal! Naye alerts load ho rahe hain…";
-              setTimeout(function () {
-                loadAlerts().then(function () {
-                  btn.disabled = false; btn.textContent = "Abhi Scan Karo";
-                  prog.style.display = "none"; bar.style.width = "0%";
-                  hint.textContent = "Ho gaya — alerts taaza hain.";
-                });
-              }, 4000);
-            } else {
+            hint.textContent = "Scan mukammal! Naye alerts load ho rahe hain…";
+            loadAlerts().then(function () {
               btn.disabled = false; btn.textContent = "Abhi Scan Karo";
-              hint.textContent = "Scan mein masla aaya. Dobara try karo.";
-            }
+              prog.style.display = "none"; bar.style.width = "0%";
+              hint.textContent = "Ho gaya — alerts taaza hain, live price chal rahi hai.";
+            });
           }
         }).catch(function () {});
       if (secs > 600) {
@@ -404,7 +401,7 @@ document.getElementById("scanBtn").addEventListener("click", function () {
         btn.disabled = false; btn.textContent = "Abhi Scan Karo";
         hint.textContent = "Scan zyada dair le raha hai — page refresh karke dekho.";
       }
-    }, 5000);
+    }, 4000);
   }).catch(function (e) {
     btn.disabled = false; btn.textContent = "Abhi Scan Karo";
     prog.style.display = "none"; bar.style.width = "0%";

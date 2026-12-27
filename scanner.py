@@ -28,7 +28,7 @@ MAX_LOOKBACK = 190        # pehla touch is se purana nahi
 CHART_CANDLES = 120
 
 
-def fetch_json(path, retries=3, timeout=12):
+def fetch_json(path, retries=3, timeout=9):
     """path '/api/v1/...' — pehle api.mexc.com, phir contract.mexc.com try karta hai."""
     last = None
     for base in BASES:
@@ -346,7 +346,7 @@ def main():
     scanned = 0
     failed = 0
     failed_symbols = []
-    with ThreadPoolExecutor(max_workers=10) as ex:
+    with ThreadPoolExecutor(max_workers=18) as ex:
         futures = {ex.submit(scan_coin, s): s for s in symbols}
         for fut in as_completed(futures):
             try:
@@ -358,8 +358,8 @@ def main():
                 print(f"fail {futures[fut]}: {e}", file=sys.stderr)
     if failed_symbols:
         print(f"Doosri koshish: {len(failed_symbols)} coins araam se dobara", flush=True)
-        time.sleep(5)
-        with ThreadPoolExecutor(max_workers=4) as ex:
+        time.sleep(2)
+        with ThreadPoolExecutor(max_workers=8) as ex:
             futures = {ex.submit(scan_coin, s): s for s in failed_symbols}
             for fut in as_completed(futures):
                 try:
