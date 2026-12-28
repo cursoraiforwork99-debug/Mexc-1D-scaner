@@ -32,7 +32,7 @@ CHART_CANDLES = 120
 
 # 4H Trade settings
 TRADE_TOP_N = 400         # sirf top liquid coins par 4H scan
-TRADE_MIN_SCORE = 90      # 90+ confluence score setup (guarantee nahi)
+TRADE_MIN_SCORE = 55      # 55+ confluence score setup (guarantee nahi)
 TRADE_PIVOT_WINDOW = 5
 TRADE_MIN_GAP = 4         # touches ke darmiyan kam az kam 4 candles (16 ghantay)
 TRADE_MAX_LOOKBACK = 180  # ~30 din

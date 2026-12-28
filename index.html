@@ -65,7 +65,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (90+ score) · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -84,7 +84,7 @@
     <button class="tab" data-f="touch">3 Touch</button>
     <button class="tab" data-f="break">Break</button>
     <button class="tab" data-f="doji">Doji+Green</button>
-    <button class="tab" data-f="trade4h">4H Trade (90+)</button>
+    <button class="tab" data-f="trade4h">4H Trade (55+)</button>
   </div>
 
   <div class="row">
@@ -100,7 +100,7 @@
 
   <div class="note">
     Trendline sab se bahar wali bare <b>wick tips</b> par baithi hoti hai — jis line ke paar koi wick nikli ho, wo line reject ho jati hai. Jo candle abhi ban rahi hai wo signal mein shamil nahi hoti.
-    <br><br><b>4H Trade</b> mein sirf wohi setup aata hai jis ka confluence score <b>90 ya zyada</b> ho (trendline/doji + 4H aur 1D trend + volume + RSI + risk). Ye 90+ <b>score</b> hai, jeet ki guarantee nahi — entry se pehle chart khud zaroor dekho.
+    <br><br><b>4H Trade</b> mein sirf wohi setup aata hai jis ka confluence score <b>55 ya zyada</b> ho (trendline/doji + 4H aur 1D trend + volume + RSI + risk). Ye 55+ <b>score</b> hai, jeet ki guarantee nahi — entry se pehle chart khud zaroor dekho.
     <br><br>Ye sirf scanner hai, financial advice nahi.
   </div>
 </div>
@@ -163,7 +163,7 @@ function tradeLevels(a) {
     '<div class="lv-tp"><span>TP1 (1.5R)</span><b>' + fmtPrice(a.tp1) + '</b></div>' +
     '<div class="lv-tp"><span>TP2 (2.5R)</span><b>' + fmtPrice(a.tp2) + '</b></div>' +
     '</div><div class="reasons">Risk ' + a.risk_pct + '% · ' + esc((a.reasons || []).join(" · ")) +
-    '<br>90+ score setup hai, guarantee nahi.</div>';
+    '<br>55+ score setup hai, guarantee nahi.</div>';
 }
 
 function render() {
@@ -184,7 +184,7 @@ function render() {
   });
   if (!items.length) {
     list.innerHTML = filter === "trade4h"
-      ? '<div class="empty"><b>Abhi koi 90+ score 4H setup nahi</b>Is waqt koi trade itna mazboot nahi mila ke 90 score par pahunche. Zabardasti ki trade nahi dikhayi jati — Admin Scan se dobara check kar lo, ya agli 4H candle band hone ka intezar karo.</div>'
+      ? '<div class="empty"><b>Abhi koi 55+ score 4H setup nahi</b>Is waqt koi trade itna mazboot nahi mila ke 55 score par pahunche. Zabardasti ki trade nahi dikhayi jati — Admin Scan se dobara check kar lo, ya agli 4H candle band hone ka intezar karo.</div>'
       : '<div class="empty"><b>Is filter mein koi alert nahi</b>Aaj is type ka saaf setup nahi mila. Kal nayi 1D candle band hone ke baad dobara dekho.</div>';
     return;
   }
@@ -326,7 +326,7 @@ return fetch(RAW_ALERTS + "?v=" + Date.now())
     d.alerts.forEach(function (a) { counts[a.type]++; });
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
       var f = t.getAttribute("data-f");
-      var names = { all: "Sab 1D", touch: "3 Touch", break: "Break", doji: "Doji+Green", trade4h: "4H Trade (90+)" };
+      var names = { all: "Sab 1D", touch: "3 Touch", break: "Break", doji: "Doji+Green", trade4h: "4H Trade (55+)" };
       t.textContent = names[f] + " (" + counts[f] + ")";
     });
     var when = new Date(d.generated_at);
