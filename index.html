@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MEXC Scanner — 1D Alerts</title>
+<title>MEXC Scanner — 1D + 4H Trade</title>
 <meta name="theme-color" content="#0b0e14">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -29,6 +29,13 @@
   .badge.break { background:#123528; color:#2fd08c; }
   .badge.touch { background:#3a2c10; color:#f5b53f; }
   .badge.doji { background:#17304a; color:#6db3f2; }
+  .badge.long { background:#123528; color:#2fd08c; }
+  .badge.short { background:#3d1620; color:#f6465d; }
+  .levels { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; margin-top:10px; font-size:14px; }
+  .levels div { display:flex; justify-content:space-between; background:#0e131d; border:1px solid #1e2939; border-radius:9px; padding:7px 10px; }
+  .levels span { color:#93a0b4; } .levels b { color:#fff; }
+  .lv-entry b { color:#6db3f2; } .lv-sl b { color:#f6465d; } .lv-tp b { color:#2fd08c; }
+  .reasons { color:#93a0b4; font-size:13px; line-height:1.55; margin-top:9px; }
   .detail { color:#93a0b4; font-size:13px; margin-top:7px; }
   .price { text-align:right; }
   .price .p { font-size:17px; font-weight:700; }
@@ -57,26 +64,27 @@
 <body>
 
 <div id="listView">
-  <h1>1D Alerts</h1>
-  <div class="sub">MEXC Futures · sirf band 1D candle par · trendline wick touches + doji/green</div>
+  <h1>MEXC Scanner</h1>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (90+ score) · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
-  <button class="scanbtn" id="scanBtn">Abhi Scan Karo</button>
+  <button class="scanbtn" id="scanBtn">Admin Scan — Jab Chaho Chalao</button>
   <div id="tokenBox" style="display:none;background:#121826;border:1px solid #263145;border-radius:14px;padding:14px;margin-top:10px;">
     <div style="font-weight:700;margin-bottom:6px;">GitHub token paste karo</div>
-    <div style="color:#93a0b4;font-size:13px;line-height:1.5;margin-bottom:10px;">Sirf pehli dafa hai. Token sirf is phone mein save hoga.</div>
+    <div style="color:#93a0b4;font-size:13px;line-height:1.5;margin-bottom:10px;">Sirf pehli dafa hai — admin token paste karo, ye sirf is phone mein save hoga. Us ke baad jab chaho ek tap par 1D + 4H dono ka naya scan chal jayega.</div>
     <input type="password" id="tokenInput" placeholder="github_pat_…" style="width:100%;box-sizing:border-box;background:#0e131d;border:1px solid #263145;color:#e8ecf3;border-radius:10px;padding:12px;font-size:14px;margin-bottom:10px;">
     <button class="scanbtn" id="tokenSave" style="margin:0;">Save Karo aur Scan Chalao</button>
   </div>
   <div class="progress" id="scanProgress"><div id="scanBar"></div></div>
-  <div class="scanhint" id="scanHint">Button dabao, scan yahin shuru ho jayega.</div>
+  <div class="scanhint" id="scanHint">Subah ka intezar nahi — jab chaho Admin Scan dabao, 1D + 4H dono taaza ho jayenge.</div>
 
   <div class="tabs" id="tabs">
     <button class="tab active" data-f="all">Sab</button>
     <button class="tab" data-f="touch">3 Touch</button>
     <button class="tab" data-f="break">Break</button>
     <button class="tab" data-f="doji">Doji+Green</button>
+    <button class="tab" data-f="trade4h">4H Trade (90+)</button>
   </div>
 
   <div class="row">
@@ -92,6 +100,7 @@
 
   <div class="note">
     Trendline sab se bahar wali bare <b>wick tips</b> par baithi hoti hai — jis line ke paar koi wick nikli ho, wo line reject ho jati hai. Jo candle abhi ban rahi hai wo signal mein shamil nahi hoti.
+    <br><br><b>4H Trade</b> mein sirf wohi setup aata hai jis ka confluence score <b>90 ya zyada</b> ho (trendline/doji + 4H aur 1D trend + volume + RSI + risk). Ye 90+ <b>score</b> hai, jeet ki guarantee nahi — entry se pehle chart khud zaroor dekho.
     <br><br>Ye sirf scanner hai, financial advice nahi.
   </div>
 </div>
@@ -118,13 +127,20 @@ function fmtPrice(p) {
   if (p === null || p === undefined) return "—";
   if (Math.abs(p) >= 100) return p.toFixed(2);
   if (Math.abs(p) >= 1) return p.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
-  return String(p);
+  if (Math.abs(p) >= 0.01) return String(parseFloat(p.toFixed(6)));
+  return String(parseFloat(p.toFixed(8)));
 }
 function badgeText(a) {
+  if (a.type === "trade4h") return (a.direction === "LONG" ? "▲ LONG" : "▼ SHORT") + " · 4H Trade · Score " + a.score + "/100";
   if (a.type === "break") return "3ra Touch Break · " + (a.side === "resistance" ? "Resistance" : "Support");
   if (a.type === "touch") return "3 Touch · " + (a.side === "resistance" ? "Resistance" : "Support");
   return "Doji + Green";
 }
+function badgeCls(a) {
+  if (a.type === "trade4h") return a.direction === "LONG" ? "long" : "short";
+  return a.type;
+}
+function allItems() { return DATA.alerts.concat(DATA.trades4h || []); }
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 
 function sparkline(candles) {
@@ -139,12 +155,24 @@ function sparkline(candles) {
   return '<svg class="spark" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><polyline points="' + d + '" fill="none" stroke="' + (up ? "#2fd08c" : "#f6465d") + '" stroke-width="1.6"/></svg>';
 }
 
+function tradeLevels(a) {
+  if (a.type !== "trade4h") return "";
+  return '<div class="levels">' +
+    '<div class="lv-entry"><span>Entry</span><b>' + fmtPrice(a.entry) + '</b></div>' +
+    '<div class="lv-sl"><span>SL</span><b>' + fmtPrice(a.sl) + '</b></div>' +
+    '<div class="lv-tp"><span>TP1 (1.5R)</span><b>' + fmtPrice(a.tp1) + '</b></div>' +
+    '<div class="lv-tp"><span>TP2 (2.5R)</span><b>' + fmtPrice(a.tp2) + '</b></div>' +
+    '</div><div class="reasons">Risk ' + a.risk_pct + '% · ' + esc((a.reasons || []).join(" · ")) +
+    '<br>90+ score setup hai, guarantee nahi.</div>';
+}
+
 function render() {
   var list = document.getElementById("list");
   if (!DATA) return;
   var q = document.getElementById("search").value.trim().toUpperCase();
   var sort = document.getElementById("sort").value;
-  var items = DATA.alerts.filter(function (a) {
+  var items = allItems().filter(function (a) {
+    if (filter === "all" && a.type === "trade4h") return false;
     if (filter !== "all" && a.type !== filter) return false;
     if (q && a.coin.toUpperCase().indexOf(q) === -1) return false;
     return true;
@@ -155,27 +183,29 @@ function render() {
     return y.strength - x.strength;
   });
   if (!items.length) {
-    list.innerHTML = '<div class="empty"><b>Is filter mein koi alert nahi</b>Aaj is type ka saaf setup nahi mila. Kal nayi 1D candle band hone ke baad dobara dekho.</div>';
+    list.innerHTML = filter === "trade4h"
+      ? '<div class="empty"><b>Abhi koi 90+ score 4H setup nahi</b>Is waqt koi trade itna mazboot nahi mila ke 90 score par pahunche. Zabardasti ki trade nahi dikhayi jati — Admin Scan se dobara check kar lo, ya agli 4H candle band hone ka intezar karo.</div>'
+      : '<div class="empty"><b>Is filter mein koi alert nahi</b>Aaj is type ka saaf setup nahi mila. Kal nayi 1D candle band hone ke baad dobara dekho.</div>';
     return;
   }
   list.innerHTML = items.map(function (a) {
-    var idx = DATA.alerts.indexOf(a);
+    var idx = allItems().indexOf(a);
     var chgCls = a.change_pct >= 0 ? "up" : "down";
     var chgSign = a.change_pct >= 0 ? "+" : "";
     return '<div class="card" data-idx="' + idx + '">' +
       '<div class="card-top"><div>' +
         '<div class="coin">' + esc(a.coin) + '</div>' +
-        '<span class="badge ' + a.type + '">' + esc(badgeText(a)) + '</span>' +
+        '<span class="badge ' + badgeCls(a) + '">' + esc(badgeText(a)) + '</span>' +
         '<div class="detail">' + esc(a.date) + ' · ' + esc(a.detail) +
           (a.signal_close ? '<br>Signal close: ' + fmtPrice(a.signal_close) : '') + '</div>' +
       '</div><div class="price">' +
         '<div class="p" data-live="' + esc(a.symbol) + '">' + fmtPrice(a.price) + '</div>' +
         '<div class="chg ' + chgCls + '">' + chgSign + a.change_pct.toFixed(2) + '%</div>' +
         sparkline(a.candles) +
-      '</div></div></div>';
+      '</div></div>' + tradeLevels(a) + '</div>';
   }).join("");
   Array.prototype.forEach.call(list.querySelectorAll(".card"), function (el) {
-    el.addEventListener("click", function () { openChart(DATA.alerts[Number(el.getAttribute("data-idx"))]); });
+    el.addEventListener("click", function () { openChart(allItems()[Number(el.getAttribute("data-idx"))]); });
   });
 }
 
@@ -183,26 +213,29 @@ function openChart(a) {
   document.getElementById("listView").style.display = "none";
   document.getElementById("chartView").style.display = "block";
   window.scrollTo(0, 0);
-  document.getElementById("chartTitle").innerHTML = esc(a.coin) + ' <span>/ USDT · MEXC Futures · 1D</span>';
-  document.getElementById("chartBadge").innerHTML = '<span class="badge ' + a.type + '">' + esc(badgeText(a)) + '</span>';
+  document.getElementById("chartTitle").innerHTML = esc(a.coin) + ' <span>/ USDT · MEXC Futures · ' + (a.tf || "1D") + '</span>';
+  document.getElementById("chartBadge").innerHTML = '<span class="badge ' + badgeCls(a) + '">' + esc(badgeText(a)) + '</span>';
   var chgCls = a.change_pct >= 0 ? "up" : "down";
   document.getElementById("chartPrice").innerHTML =
     '<div class="p" data-live="' + esc(a.symbol) + '">' + fmtPrice(a.price) + '</div><div class="chg ' + chgCls + '">' +
     (a.change_pct >= 0 ? "+" : "") + a.change_pct.toFixed(2) + '% band candle</div>';
   document.getElementById("chartBox").innerHTML = buildChart(a);
-  document.getElementById("chartNote").textContent =
-    "Aakhri " + a.candles.length + " band 1D candles" +
+  document.getElementById("chartNote").innerHTML =
+    "Aakhri " + a.candles.length + " band " + (a.tf || "1D") + " candles" +
     (a.line ? " · peeli line = trendline, number = wick touch" : " · doji ke baad green close") +
-    " · signal candle: " + a.date;
+    " · signal candle: " + esc(a.date) + tradeLevels(a);
 }
 
 function buildChart(a) {
   var cs = a.candles, n = cs.length;
-  var W = 620, H = 380, padL = 8, padR = 64, padT = 26, padB = 26;
+  var W = 620, H = 380, padL = 8, padR = a.type === "trade4h" ? 118 : 64, padT = 26, padB = 26;
   var iw = W - padL - padR, ih = H - padT - padB;
   var min = Infinity, max = -Infinity;
   cs.forEach(function (c) { min = Math.min(min, c.l); max = Math.max(max, c.h); });
   if (a.line) { min = Math.min(min, a.line.y1, a.line.y2); max = Math.max(max, a.line.y1, a.line.y2); }
+  if (a.type === "trade4h") {
+    [a.entry, a.sl, a.tp1, a.tp2].forEach(function (v) { min = Math.min(min, v); max = Math.max(max, v); });
+  }
   var pad = (max - min) * 0.06 || 1; min -= pad; max += pad;
   function X(i) { return padL + (n === 1 ? iw / 2 : i / (n - 1) * iw); }
   function Y(v) { return padT + (max - v) / (max - min) * ih; }
@@ -241,6 +274,24 @@ function buildChart(a) {
     s += '<circle cx="' + x + '" cy="' + cy + '" r="10" fill="#f5b53f"/>';
     s += '<text x="' + x + '" y="' + (cy + 4) + '" text-anchor="middle" style="fill:#171106;font-weight:800;font-size:12px">' + (k + 1) + '</text>';
   });
+  // 4H trade levels: Entry neeli, SL laal, TP hari — right side par price tags
+  if (a.type === "trade4h") {
+    var levels = [
+      { v: a.tp2, label: "TP2", col: "#2fd08c" },
+      { v: a.tp1, label: "TP1", col: "#2fd08c" },
+      { v: a.entry, label: "Entry", col: "#6db3f2" },
+      { v: a.sl, label: "SL", col: "#f6465d" }
+    ];
+    levels.forEach(function (lv) {
+      var y = Y(lv.v);
+      s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y +
+           '" stroke="' + lv.col + '" stroke-width="1.6" stroke-dasharray="7 4"/>';
+      s += '<rect x="' + (W - padR + 4) + '" y="' + (y - 11) + '" width="' + (padR - 8) +
+           '" height="22" rx="6" fill="' + lv.col + '"/>';
+      s += '<text x="' + (W - padR + 10) + '" y="' + (y + 4) +
+           '" style="fill:#0b0e14;font-weight:800;font-size:12px">' + lv.label + " " + fmtPrice(lv.v) + '</text>';
+    });
+  }
   s += "</svg>";
   return s;
 }
@@ -271,11 +322,11 @@ return fetch(RAW_ALERTS + "?v=" + Date.now())
   })
   .then(function (d) {
     DATA = d;
-    var counts = { all: d.alerts.length, touch: 0, break: 0, doji: 0 };
+    var counts = { all: d.alerts.length, touch: 0, break: 0, doji: 0, trade4h: (d.trades4h || []).length };
     d.alerts.forEach(function (a) { counts[a.type]++; });
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
       var f = t.getAttribute("data-f");
-      var names = { all: "Sab", touch: "3 Touch", break: "Break", doji: "Doji+Green" };
+      var names = { all: "Sab 1D", touch: "3 Touch", break: "Break", doji: "Doji+Green", trade4h: "4H Trade (90+)" };
       t.textContent = names[f] + " (" + counts[f] + ")";
     });
     var when = new Date(d.generated_at);
@@ -283,9 +334,10 @@ return fetch(RAW_ALERTS + "?v=" + Date.now())
       "Aakhri scan: <b>" + when.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + "</b>" +
       " · " + d.scanned + " coins check hue" +
       (d.failed ? " · " + d.failed + " fail" : "") +
-      (d.signal_date ? " · signal candle: " + d.signal_date : "");
+      (d.signal_date ? " · 1D signal candle: " + d.signal_date : "") +
+      " · 4H trades: " + (d.trades4h || []).length;
     document.getElementById("fresh").textContent =
-      "Roz 1D candle band hone ke baad scan khud chal jata hai — app kholo, alerts tayyar milenge.";
+      "Scan khud bhi chalta hai, aur Admin Scan se jab chaho 1D + 4H dono abhi taaza kar sakte ho.";
     render();
     startLivePrices();
   })
@@ -299,9 +351,9 @@ loadAlerts();
 
 var liveWs = null;
 function startLivePrices() {
-  if (!DATA || !DATA.alerts.length) return;
+  if (!DATA || !allItems().length) return;
   var symbols = {};
-  DATA.alerts.forEach(function (a) { symbols[a.symbol] = true; });
+  allItems().forEach(function (a) { symbols[a.symbol] = true; });
   try { if (liveWs) liveWs.close(); } catch (e) {}
   var ws;
   try { ws = new WebSocket("wss://contract.mexc.com/edge"); } catch (e) { return; }
@@ -312,7 +364,7 @@ function startLivePrices() {
     });
     var hint = document.getElementById("scanHint");
     if (hint && !document.getElementById("scanBtn").disabled) {
-      hint.textContent = "Live price chal rahi hai — button dabao to naya scan bhi ho jayega.";
+      hint.textContent = "Live price chal rahi hai — Admin Scan dabao to 1D + 4H naya scan ho jayega.";
     }
   };
   ws.onmessage = function (ev) {
@@ -328,7 +380,7 @@ function startLivePrices() {
       el.setAttribute("data-v", price);
       el.style.color = old && price > old ? "#2ebd85" : (old && price < old ? "#f6465d" : "");
     });
-    if (DATA) DATA.alerts.forEach(function (a) { if (a.symbol === sym) a.price = price; });
+    if (DATA) allItems().forEach(function (a) { if (a.symbol === sym) a.price = price; });
   };
   ws.onclose = function () {
     if (liveWs === ws) setTimeout(startLivePrices, 8000);
@@ -365,7 +417,7 @@ document.getElementById("scanBtn").addEventListener("click", function () {
   btn.textContent = "Scan shuru ho raha hai…";
   prog.style.display = "block";
   bar.style.width = "8%";
-  hint.textContent = "GitHub ko scan ka keh diya hai…";
+  hint.textContent = "Admin scan shuru — 1D + 4H dono check ho rahe hain…";
   var startedAt = Date.now();
   fetch(GH_API + "/actions/workflows/scan.yml/dispatches", {
     method: "POST", headers: ghHeaders(token), body: JSON.stringify({ ref: "main" })
@@ -389,7 +441,7 @@ document.getElementById("scanBtn").addEventListener("click", function () {
             bar.style.width = "100%";
             hint.textContent = "Scan mukammal! Naye alerts load ho rahe hain…";
             loadAlerts().then(function () {
-              btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+              btn.disabled = false; btn.textContent = "Admin Scan — Jab Chaho Chalao";
               prog.style.display = "none"; bar.style.width = "0%";
               hint.textContent = "Ho gaya — alerts taaza hain, live price chal rahi hai.";
             });
@@ -397,12 +449,12 @@ document.getElementById("scanBtn").addEventListener("click", function () {
         }).catch(function () {});
       if (secs > 600) {
         clearInterval(timer);
-        btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+        btn.disabled = false; btn.textContent = "Admin Scan — Jab Chaho Chalao";
         hint.textContent = "Scan zyada dair le raha hai — page refresh karke dekho.";
       }
     }, 4000);
   }).catch(function (e) {
-    btn.disabled = false; btn.textContent = "Abhi Scan Karo";
+    btn.disabled = false; btn.textContent = "Admin Scan — Jab Chaho Chalao";
     prog.style.display = "none"; bar.style.width = "0%";
     hint.textContent = e.message;
   });
