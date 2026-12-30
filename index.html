@@ -59,13 +59,19 @@
   .chart-title span { color:#93a0b4; font-weight:500; font-size:14px; }
   .chart-box { background:#0e131d; border:1px solid #1e2939; border-radius:16px; padding:8px 4px; }
   svg text { fill:#93a0b4; font-size:11px; font-family: system-ui, sans-serif; }
+  .chart-h { font-size:16px; font-weight:800; margin:16px 0 8px; }
+  .tf-row { display:flex; gap:8px; margin:0 0 10px; }
+  .tf-btn { flex:1; border:1px solid #263145; background:#141a26; color:#c6cfdd; border-radius:10px; padding:10px 0; font-size:14px; font-weight:700; cursor:pointer; }
+  .tf-btn.active { background:#f5b53f; color:#171106; border-color:#f5b53f; }
+  #tvBox { height:520px; border:1px solid #1e2939; border-radius:16px; overflow:hidden; background:#0e131d; }
+  .tv-note { color:#7c879c; font-size:12.5px; line-height:1.55; margin-top:8px; }
 </style>
 </head>
 <body>
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v12 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v13 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -114,10 +120,21 @@
     </div>
     <div class="price" style="margin-left:auto" id="chartPrice"></div>
   </div>
+  <div class="chart-h">Live chart — yahin draw karo (trendline, horizontal line)</div>
+  <div class="tf-row" id="tfRow">
+    <button class="tf-btn" data-tf="15">15m</button>
+    <button class="tf-btn" data-tf="60">1H</button>
+    <button class="tf-btn" data-tf="240">4H</button>
+    <button class="tf-btn" data-tf="D">1D</button>
+  </div>
+  <div id="tvBox"></div>
+  <div class="tv-note">Left side walay tools se trendline aur horizontal line lagao, chart apne hisaab se set karo. Agar chart khaali aye to ye coin TradingView par nahi hai — oopar search se symbol badal lo, ya neeche signal chart dekho.</div>
+  <div class="chart-h">Signal chart (band candle)</div>
   <div class="chart-box" id="chartBox"></div>
   <div class="note" id="chartNote"></div>
 </div>
 
+<script src="https://s3.tradingview.com/tv.js"></script>
 <script>
 "use strict";
 var DATA = null;
@@ -210,6 +227,41 @@ function render() {
 }
 
 var currentChart=null;
+var tvInterval="D";
+function tvSymbol(a){ return "MEXC:" + String(a.coin||"").replace(/[^A-Za-z0-9]/g,"") + "USDT.P"; }
+function loadTV(a){
+  var box=document.getElementById("tvBox");
+  box.innerHTML="";
+  Array.prototype.forEach.call(document.querySelectorAll(".tf-btn"),function(b){
+    b.classList.toggle("active", b.getAttribute("data-tf")===tvInterval);
+  });
+  if(typeof TradingView==="undefined"){
+    box.innerHTML='<div class="empty" style="border:none"><b>Live chart load nahi hua</b>Internet check karke dobara coin kholo. Neeche signal chart maujood hai.</div>';
+    return;
+  }
+  new TradingView.widget({
+    container_id:"tvBox",
+    symbol:tvSymbol(a),
+    interval:tvInterval,
+    timezone:"Asia/Karachi",
+    theme:"dark",
+    style:"1",
+    locale:"en",
+    toolbar_bg:"#0b0e14",
+    enable_publishing:false,
+    allow_symbol_change:true,
+    hide_side_toolbar:false,
+    hide_top_toolbar:false,
+    withdateranges:true,
+    autosize:true,
+    studies:[]
+  });
+}
+document.getElementById("tfRow").addEventListener("click",function(e){
+  var btn=e.target.closest(".tf-btn"); if(!btn||!currentChart) return;
+  tvInterval=btn.getAttribute("data-tf");
+  loadTV(currentChart);
+});
 function openChart(a) {
   currentChart=a;
   document.getElementById("listView").style.display = "none";
@@ -221,6 +273,8 @@ function openChart(a) {
   document.getElementById("chartPrice").innerHTML =
     '<div class="p" data-live="' + esc(a.symbol) + '">' + fmtPrice(a.price) + '</div><div class="chg ' + chgCls + '">' +
     (a.change_pct >= 0 ? "+" : "") + a.change_pct.toFixed(2) + '% band candle</div>';
+  tvInterval = (a.type==="trade4h" || a.tf==="4H") ? "240" : "D";
+  loadTV(a);
   document.getElementById("chartBox").innerHTML = buildChart(a);
   document.getElementById("chartNote").innerHTML =
     "Aakhri " + a.candles.length + " band " + (a.tf || "1D") + " candles" +
