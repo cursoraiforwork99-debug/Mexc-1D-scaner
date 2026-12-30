@@ -83,7 +83,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v14 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v15 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -286,7 +286,7 @@ document.getElementById("tfRow").addEventListener("click",function(e){
 });
 function openChart(a) {
   currentChart=a;
-  drawMode = null; pendingPoint = null;
+  drawMode = null; pendingPoint = null; previewPoint = null;
   document.getElementById("drawTrendBtn").classList.remove("active");
   document.getElementById("drawHlineBtn").classList.remove("active");
   document.getElementById("chartBox").style.touchAction = "";
@@ -313,6 +313,9 @@ function openChart(a) {
 // ---- Apna drawing mode (signal chart) ----
 var drawMode = null;        // null | "trend" | "hline"
 var pendingPoint = null;    // trendline ka pehla point {i, p}
+var previewPoint = null;    // ungli ke saath chalne wala doosra point
+var touchStartPt = null;    // drag pehchanne ke liye
+var lastTouchEndAt = 0;
 var lastGeom = null;        // aakhri chart ki geometry (tap -> price/index)
 function drawKey(a) { return "mexc_draw_" + a.symbol + "_" + (a.tf || "1D"); }
 function loadDrawings(a) {
@@ -324,14 +327,20 @@ function saveDrawings(a, list) {
 }
 function priceFromY(geom, y) { return geom.max - (y - geom.padT) / geom.ih * (geom.max - geom.min); }
 function indexFromX(geom, x) { return (x - geom.padL) / geom.iw * Math.max(geom.n - 1, 1); }
+function clampPoint(geom, x, y) {
+  // Tap ki exact jagah; kinare se bahar ho to kinare par rok do, reject kabhi nahi.
+  var cx = Math.max(geom.padL, Math.min(geom.W - geom.padR, x));
+  var cy = Math.max(geom.padT, Math.min(geom.H - geom.padB, y));
+  return { i: indexFromX(geom, cx), p: priceFromY(geom, cy) };
+}
 function setDrawHint(t) { var el = document.getElementById("drawHint"); if (el) el.textContent = t; }
 function setDrawMode(mode) {
   drawMode = (drawMode === mode) ? null : mode;
-  pendingPoint = null;
+  pendingPoint = null; previewPoint = null;
   document.getElementById("drawTrendBtn").classList.toggle("active", drawMode === "trend");
   document.getElementById("drawHlineBtn").classList.toggle("active", drawMode === "hline");
   document.getElementById("chartBox").style.touchAction = drawMode ? "none" : "";
-  if (drawMode === "trend") setDrawHint("Trendline: chart par pehli jagah tap karo, phir doosri jagah tap karo — line lag jayegi.");
+  if (drawMode === "trend") setDrawHint("Trendline: jahan se line shuru karni hai wahan tap karo — nishan bilkul wahi lagega. Phir doosri jagah tap karo, ya ungli ghaseet kar chhor do.");
   else if (drawMode === "hline") setDrawHint("Horizontal Line: jis price par line chahiye, chart par wahan tap karo.");
   else setDrawHint("Drawing band hai. Line isi phone mein save hai, dobara kholne par wapas milegi.");
   if (currentChart) document.getElementById("chartBox").innerHTML = buildChart(currentChart);
@@ -341,7 +350,7 @@ document.getElementById("drawHlineBtn").addEventListener("click", function () { 
 document.getElementById("drawClearBtn").addEventListener("click", function () {
   if (!currentChart) return;
   saveDrawings(currentChart, []);
-  pendingPoint = null;
+  pendingPoint = null; previewPoint = null;
   document.getElementById("chartBox").innerHTML = buildChart(currentChart);
   setDrawHint("Is coin ki saari drawings saaf ho gayi hain.");
 });
@@ -352,30 +361,65 @@ function chartTap(clientX, clientY) {
   var r = svg.getBoundingClientRect();
   var x = (clientX - r.left) / r.width * lastGeom.W;
   var y = (clientY - r.top) / r.height * lastGeom.H;
-  if (x < lastGeom.padL || x > lastGeom.W - lastGeom.padR || y < lastGeom.padT || y > lastGeom.H - lastGeom.padB) return;
-  var pt = { i: indexFromX(lastGeom, x), p: priceFromY(lastGeom, y) };
+  var pt = clampPoint(lastGeom, x, y);
   var list = loadDrawings(currentChart);
   if (drawMode === "hline") {
     list.push({ type: "hline", p: pt.p });
     saveDrawings(currentChart, list);
     setDrawHint("Horizontal line lag gayi: " + fmtPrice(pt.p) + " — aur lagani ho to phir tap karo.");
   } else if (!pendingPoint) {
-    pendingPoint = pt;
-    setDrawHint("Pehla point lag gaya (" + fmtPrice(pt.p) + "). Ab doosri jagah tap karo.");
+    pendingPoint = pt; previewPoint = pt;
+    setDrawHint("Pehla point bilkul wahi lag gaya (" + fmtPrice(pt.p) + "). Ab ungli ghumao, line saath chalegi — doosri jagah tap karke pakki kar do.");
   } else {
     list.push({ type: "trend", i1: pendingPoint.i, p1: pendingPoint.p, i2: pt.i, p2: pt.p });
     saveDrawings(currentChart, list);
-    pendingPoint = null;
+    pendingPoint = null; previewPoint = null;
     setDrawHint("Trendline lag gayi — aur lagani ho to do jagah phir tap karo.");
   }
   document.getElementById("chartBox").innerHTML = buildChart(currentChart);
 }
-document.getElementById("chartBox").addEventListener("click", function (e) { chartTap(e.clientX, e.clientY); });
-document.getElementById("chartBox").addEventListener("touchend", function (e) {
+function eventPoint(clientX, clientY) {
+  var svg = document.querySelector("#chartBox svg");
+  if (!svg || !lastGeom) return null;
+  var r = svg.getBoundingClientRect();
+  return clampPoint(lastGeom, (clientX - r.left) / r.width * lastGeom.W, (clientY - r.top) / r.height * lastGeom.H);
+}
+function movePreview(clientX, clientY) {
+  if (drawMode !== "trend" || !pendingPoint || !currentChart) return;
+  var pt = eventPoint(clientX, clientY);
+  if (!pt) return;
+  previewPoint = pt;
+  document.getElementById("chartBox").innerHTML = buildChart(currentChart);
+}
+document.getElementById("chartBox").addEventListener("click", function (e) {
+  if (Date.now() - lastTouchEndAt < 500) return; // touch ke baad wala nakli click
+  chartTap(e.clientX, e.clientY);
+});
+document.getElementById("chartBox").addEventListener("mousemove", function (e) { movePreview(e.clientX, e.clientY); });
+document.getElementById("chartBox").addEventListener("touchstart", function (e) {
   if (!drawMode) return;
   e.preventDefault();
   var t = e.changedTouches[0];
-  chartTap(t.clientX, t.clientY);
+  touchStartPt = { x: t.clientX, y: t.clientY };
+  if (drawMode === "trend" && !pendingPoint) chartTap(t.clientX, t.clientY);
+  else movePreview(t.clientX, t.clientY);
+}, { passive: false });
+document.getElementById("chartBox").addEventListener("touchmove", function (e) {
+  if (!drawMode) return;
+  e.preventDefault();
+  var t = e.changedTouches[0];
+  movePreview(t.clientX, t.clientY);
+}, { passive: false });
+document.getElementById("chartBox").addEventListener("touchend", function (e) {
+  if (!drawMode) return;
+  e.preventDefault();
+  lastTouchEndAt = Date.now();
+  var t = e.changedTouches[0];
+  var moved = touchStartPt ? Math.hypot(t.clientX - touchStartPt.x, t.clientY - touchStartPt.y) : 0;
+  touchStartPt = null;
+  if (drawMode === "hline") { chartTap(t.clientX, t.clientY); return; }
+  // Drag karke chhoda = doosra point wahi pakka. Sirf tap tha to pehla point khara rahe, doosri tap ka intezar.
+  if (pendingPoint && moved > 24) chartTap(t.clientX, t.clientY);
 }, { passive: false });
 
 // ---- Full screen live chart ----
@@ -497,7 +541,12 @@ function buildChart(a) {
     }
   });
   if (pendingPoint && currentChart === a) {
-    s += '<circle cx="' + X(pendingPoint.i) + '" cy="' + Y(pendingPoint.p) + '" r="6" fill="none" stroke="#6db3f2" stroke-width="2.5"/>';
+    if (previewPoint) {
+      s += '<line x1="' + X(pendingPoint.i) + '" y1="' + Y(pendingPoint.p) + '" x2="' + X(previewPoint.i) + '" y2="' + Y(previewPoint.p) + '" stroke="#6db3f2" stroke-width="2.5" stroke-dasharray="8 5"/>';
+      s += '<circle cx="' + X(previewPoint.i) + '" cy="' + Y(previewPoint.p) + '" r="5" fill="#6db3f2"/>';
+    }
+    s += '<circle cx="' + X(pendingPoint.i) + '" cy="' + Y(pendingPoint.p) + '" r="10" fill="none" stroke="#6db3f2" stroke-width="3"/>';
+    s += '<circle cx="' + X(pendingPoint.i) + '" cy="' + Y(pendingPoint.p) + '" r="4" fill="#ffffff"/>';
   }
   s += "</svg>";
   return s;
