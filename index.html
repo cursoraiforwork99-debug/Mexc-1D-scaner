@@ -63,15 +63,27 @@
   .tf-row { display:flex; gap:8px; margin:0 0 10px; }
   .tf-btn { flex:1; border:1px solid #263145; background:#141a26; color:#c6cfdd; border-radius:10px; padding:10px 0; font-size:14px; font-weight:700; cursor:pointer; }
   .tf-btn.active { background:#f5b53f; color:#171106; border-color:#f5b53f; }
-  #tvBox { height:520px; border:1px solid #1e2939; border-radius:16px; overflow:hidden; background:#0e131d; }
+  #tvBox { height:70vh; min-height:520px; border:1px solid #1e2939; border-radius:16px; overflow:hidden; background:#0e131d; }
   .tv-note { color:#7c879c; font-size:12.5px; line-height:1.55; margin-top:8px; }
+  .guide { background:#121826; border:1px solid #263145; border-radius:12px; padding:10px 12px; font-size:13.5px; line-height:1.6; color:#c6cfdd; margin:0 0 10px; }
+  .guide b { color:#f5b53f; }
+  .tv-bar { display:flex; margin:0 0 8px; }
+  .fs-btn { flex:1; border:1px solid #f5b53f; background:#3a2c10; color:#f5b53f; border-radius:10px; padding:12px 0; font-size:15px; font-weight:800; cursor:pointer; }
+  #tvWrap:fullscreen { background:#0b0e14; padding:8px; }
+  #tvWrap:fullscreen #tvBox { height:calc(100vh - 70px); }
+  #tvWrap.fs-fixed { position:fixed; inset:0; z-index:9999; background:#0b0e14; padding:8px; overflow:auto; }
+  #tvWrap.fs-fixed #tvBox { height:calc(100dvh - 70px); }
+  .draw-row { display:flex; gap:8px; margin:0 0 8px; }
+  .draw-btn { flex:1; border:1px solid #263145; background:#141a26; color:#c6cfdd; border-radius:10px; padding:11px 2px; font-size:13.5px; font-weight:700; cursor:pointer; }
+  .draw-btn.active { background:#6db3f2; color:#08131f; border-color:#6db3f2; }
+  .draw-hint { color:#93a0b4; font-size:13px; line-height:1.55; margin:0 0 8px; min-height:20px; }
 </style>
 </head>
 <body>
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v13 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v14 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -127,9 +139,19 @@
     <button class="tf-btn" data-tf="240">4H</button>
     <button class="tf-btn" data-tf="D">1D</button>
   </div>
-  <div id="tvBox"></div>
+  <div class="guide"><b>Trendline:</b> left toolbar se line wala tool chuno, phir chart par do jagah tap karo.<br><b>Horizontal Line:</b> wohi tool list khol kar "Horizontal Line" chuno, phir price wali jagah tap karo. Mushkil lage to Full Screen kar lo, ya neeche signal chart par apna drawing mode istemal karo — wo lazmi kaam karta hai.</div>
+  <div id="tvWrap">
+    <div class="tv-bar"><button class="fs-btn" id="fsBtn">⛶ Full Screen Chart</button></div>
+    <div id="tvBox"></div>
+  </div>
   <div class="tv-note">Left side walay tools se trendline aur horizontal line lagao, chart apne hisaab se set karo. Agar chart khaali aye to ye coin TradingView par nahi hai — oopar search se symbol badal lo, ya neeche signal chart dekho.</div>
-  <div class="chart-h">Signal chart (band candle)</div>
+  <div class="chart-h">Signal chart (band candle) — yahan bhi draw karo</div>
+  <div class="draw-row">
+    <button class="draw-btn" id="drawTrendBtn">╱ Trendline</button>
+    <button class="draw-btn" id="drawHlineBtn">─ Horizontal Line</button>
+    <button class="draw-btn" id="drawClearBtn">Drawing Saaf Karo</button>
+  </div>
+  <div class="draw-hint" id="drawHint">Drawing ke liye oopar wala button dabao. Line isi phone mein save ho jayegi.</div>
   <div class="chart-box" id="chartBox"></div>
   <div class="note" id="chartNote"></div>
 </div>
@@ -264,6 +286,11 @@ document.getElementById("tfRow").addEventListener("click",function(e){
 });
 function openChart(a) {
   currentChart=a;
+  drawMode = null; pendingPoint = null;
+  document.getElementById("drawTrendBtn").classList.remove("active");
+  document.getElementById("drawHlineBtn").classList.remove("active");
+  document.getElementById("chartBox").style.touchAction = "";
+  setDrawHint("Drawing ke liye oopar wala button dabao. Line isi phone mein save ho jayegi.");
   document.getElementById("listView").style.display = "none";
   document.getElementById("chartView").style.display = "block";
   window.scrollTo(0, 0);
@@ -282,6 +309,102 @@ function openChart(a) {
     " · signal candle: " + esc(a.date) + " · safed LIVE line abhi ki price hai, chart band candle tak hai" + tradeLevels(a);
 }
 
+
+// ---- Apna drawing mode (signal chart) ----
+var drawMode = null;        // null | "trend" | "hline"
+var pendingPoint = null;    // trendline ka pehla point {i, p}
+var lastGeom = null;        // aakhri chart ki geometry (tap -> price/index)
+function drawKey(a) { return "mexc_draw_" + a.symbol + "_" + (a.tf || "1D"); }
+function loadDrawings(a) {
+  try { var v = JSON.parse(localStorage.getItem(drawKey(a)) || "[]"); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+function saveDrawings(a, list) {
+  try { localStorage.setItem(drawKey(a), JSON.stringify(list)); } catch (e) {}
+}
+function priceFromY(geom, y) { return geom.max - (y - geom.padT) / geom.ih * (geom.max - geom.min); }
+function indexFromX(geom, x) { return (x - geom.padL) / geom.iw * Math.max(geom.n - 1, 1); }
+function setDrawHint(t) { var el = document.getElementById("drawHint"); if (el) el.textContent = t; }
+function setDrawMode(mode) {
+  drawMode = (drawMode === mode) ? null : mode;
+  pendingPoint = null;
+  document.getElementById("drawTrendBtn").classList.toggle("active", drawMode === "trend");
+  document.getElementById("drawHlineBtn").classList.toggle("active", drawMode === "hline");
+  document.getElementById("chartBox").style.touchAction = drawMode ? "none" : "";
+  if (drawMode === "trend") setDrawHint("Trendline: chart par pehli jagah tap karo, phir doosri jagah tap karo — line lag jayegi.");
+  else if (drawMode === "hline") setDrawHint("Horizontal Line: jis price par line chahiye, chart par wahan tap karo.");
+  else setDrawHint("Drawing band hai. Line isi phone mein save hai, dobara kholne par wapas milegi.");
+  if (currentChart) document.getElementById("chartBox").innerHTML = buildChart(currentChart);
+}
+document.getElementById("drawTrendBtn").addEventListener("click", function () { setDrawMode("trend"); });
+document.getElementById("drawHlineBtn").addEventListener("click", function () { setDrawMode("hline"); });
+document.getElementById("drawClearBtn").addEventListener("click", function () {
+  if (!currentChart) return;
+  saveDrawings(currentChart, []);
+  pendingPoint = null;
+  document.getElementById("chartBox").innerHTML = buildChart(currentChart);
+  setDrawHint("Is coin ki saari drawings saaf ho gayi hain.");
+});
+function chartTap(clientX, clientY) {
+  if (!drawMode || !currentChart || !lastGeom) return;
+  var svg = document.querySelector("#chartBox svg");
+  if (!svg) return;
+  var r = svg.getBoundingClientRect();
+  var x = (clientX - r.left) / r.width * lastGeom.W;
+  var y = (clientY - r.top) / r.height * lastGeom.H;
+  if (x < lastGeom.padL || x > lastGeom.W - lastGeom.padR || y < lastGeom.padT || y > lastGeom.H - lastGeom.padB) return;
+  var pt = { i: indexFromX(lastGeom, x), p: priceFromY(lastGeom, y) };
+  var list = loadDrawings(currentChart);
+  if (drawMode === "hline") {
+    list.push({ type: "hline", p: pt.p });
+    saveDrawings(currentChart, list);
+    setDrawHint("Horizontal line lag gayi: " + fmtPrice(pt.p) + " — aur lagani ho to phir tap karo.");
+  } else if (!pendingPoint) {
+    pendingPoint = pt;
+    setDrawHint("Pehla point lag gaya (" + fmtPrice(pt.p) + "). Ab doosri jagah tap karo.");
+  } else {
+    list.push({ type: "trend", i1: pendingPoint.i, p1: pendingPoint.p, i2: pt.i, p2: pt.p });
+    saveDrawings(currentChart, list);
+    pendingPoint = null;
+    setDrawHint("Trendline lag gayi — aur lagani ho to do jagah phir tap karo.");
+  }
+  document.getElementById("chartBox").innerHTML = buildChart(currentChart);
+}
+document.getElementById("chartBox").addEventListener("click", function (e) { chartTap(e.clientX, e.clientY); });
+document.getElementById("chartBox").addEventListener("touchend", function (e) {
+  if (!drawMode) return;
+  e.preventDefault();
+  var t = e.changedTouches[0];
+  chartTap(t.clientX, t.clientY);
+}, { passive: false });
+
+// ---- Full screen live chart ----
+document.getElementById("fsBtn").addEventListener("click", function () {
+  var wrap = document.getElementById("tvWrap");
+  var btn = document.getElementById("fsBtn");
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (wrap.classList.contains("fs-fixed")) {
+    wrap.classList.remove("fs-fixed");
+    btn.textContent = "⛶ Full Screen Chart";
+    if (currentChart) setTimeout(function () { loadTV(currentChart); }, 250);
+    return;
+  }
+  function fallback() {
+    wrap.classList.add("fs-fixed");
+    btn.textContent = "✕ Full Screen Band Karo";
+    if (currentChart) setTimeout(function () { loadTV(currentChart); }, 250);
+  }
+  if (wrap.requestFullscreen) {
+    var pr = wrap.requestFullscreen();
+    if (pr && pr.catch) pr.catch(fallback);
+    setTimeout(function () { if (!document.fullscreenElement && !wrap.classList.contains("fs-fixed")) fallback(); }, 600);
+  } else fallback();
+});
+document.addEventListener("fullscreenchange", function () {
+  document.getElementById("fsBtn").textContent = document.fullscreenElement ? "✕ Full Screen Band Karo" : "⛶ Full Screen Chart";
+  if (currentChart) setTimeout(function () { loadTV(currentChart); }, 300);
+});
+
 function buildChart(a) {
   var cs = a.candles, n = cs.length;
   var W = 620, H = 380, padL = 8, padR = a.type === "trade4h" ? 118 : 64, padT = 26, padB = 26;
@@ -293,7 +416,13 @@ function buildChart(a) {
   if (a.type === "trade4h") {
     [a.entry, a.sl, a.tp1, a.tp2].forEach(function (v) { min = Math.min(min, v); max = Math.max(max, v); });
   }
+  var myDrawings = loadDrawings(a);
+  myDrawings.forEach(function (d) {
+    if (d.type === "hline") { min = Math.min(min, d.p); max = Math.max(max, d.p); }
+    else { min = Math.min(min, d.p1, d.p2); max = Math.max(max, d.p1, d.p2); }
+  });
   var pad = (max - min) * 0.06 || 1; min -= pad; max += pad;
+  lastGeom = { W: W, H: H, padL: padL, padR: padR, padT: padT, padB: padB, iw: iw, ih: ih, min: min, max: max, n: n };
   function X(i) { return padL + (n === 1 ? iw / 2 : i / (n - 1) * iw); }
   function Y(v) { return padT + (max - v) / (max - min) * ih; }
   var step = iw / Math.max(n - 1, 1);
@@ -353,6 +482,22 @@ function buildChart(a) {
     var ly = Y(a.price);
     s += '<line x1="' + padL + '" y1="' + ly + '" x2="' + (W - padR) + '" y2="' + ly + '" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="3 4" opacity="0.85"/>';
     s += '<text x="' + (padL + 4) + '" y="' + (ly - 6) + '" style="fill:#ffffff;font-weight:800;font-size:12px">LIVE ' + fmtPrice(a.price) + '</text>';
+  }
+  // User ki apni drawings (price coordinates par, scale badle to bhi sahi jagah)
+  myDrawings.forEach(function (d) {
+    if (d.type === "hline") {
+      var hy = Y(d.p);
+      s += '<line x1="' + padL + '" y1="' + hy + '" x2="' + (W - padR) + '" y2="' + hy + '" stroke="#c792ea" stroke-width="2"/>';
+      s += '<rect x="' + (W - padR + 4) + '" y="' + (hy - 11) + '" width="' + (padR - 8) + '" height="22" rx="6" fill="#c792ea"/>';
+      s += '<text x="' + (W - padR + 10) + '" y="' + (hy + 4) + '" style="fill:#0b0e14;font-weight:800;font-size:12px">' + fmtPrice(d.p) + '</text>';
+    } else {
+      s += '<line x1="' + X(d.i1) + '" y1="' + Y(d.p1) + '" x2="' + X(d.i2) + '" y2="' + Y(d.p2) + '" stroke="#6db3f2" stroke-width="2.5"/>';
+      s += '<circle cx="' + X(d.i1) + '" cy="' + Y(d.p1) + '" r="4" fill="#6db3f2"/>';
+      s += '<circle cx="' + X(d.i2) + '" cy="' + Y(d.p2) + '" r="4" fill="#6db3f2"/>';
+    }
+  });
+  if (pendingPoint && currentChart === a) {
+    s += '<circle cx="' + X(pendingPoint.i) + '" cy="' + Y(pendingPoint.p) + '" r="6" fill="none" stroke="#6db3f2" stroke-width="2.5"/>';
   }
   s += "</svg>";
   return s;
