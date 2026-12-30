@@ -65,7 +65,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v12 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -209,7 +209,9 @@ function render() {
   });
 }
 
+var currentChart=null;
 function openChart(a) {
+  currentChart=a;
   document.getElementById("listView").style.display = "none";
   document.getElementById("chartView").style.display = "block";
   window.scrollTo(0, 0);
@@ -223,7 +225,7 @@ function openChart(a) {
   document.getElementById("chartNote").innerHTML =
     "Aakhri " + a.candles.length + " band " + (a.tf || "1D") + " candles" +
     (a.line ? " · peeli line = trendline, number = wick touch" : " · doji ke baad green close") +
-    " · signal candle: " + esc(a.date) + tradeLevels(a);
+    " · signal candle: " + esc(a.date) + " · safed LIVE line abhi ki price hai, chart band candle tak hai" + tradeLevels(a);
 }
 
 function buildChart(a) {
@@ -233,6 +235,7 @@ function buildChart(a) {
   var min = Infinity, max = -Infinity;
   cs.forEach(function (c) { min = Math.min(min, c.l); max = Math.max(max, c.h); });
   if (a.line) { min = Math.min(min, a.line.y1, a.line.y2); max = Math.max(max, a.line.y1, a.line.y2); }
+  if (a.price) { min = Math.min(min, a.price); max = Math.max(max, a.price); }
   if (a.type === "trade4h") {
     [a.entry, a.sl, a.tp1, a.tp2].forEach(function (v) { min = Math.min(min, v); max = Math.max(max, v); });
   }
@@ -292,13 +295,18 @@ function buildChart(a) {
            '" style="fill:#0b0e14;font-weight:800;font-size:12px">' + lv.label + " " + fmtPrice(lv.v) + '</text>';
     });
   }
+  if (a.price) {
+    var ly = Y(a.price);
+    s += '<line x1="' + padL + '" y1="' + ly + '" x2="' + (W - padR) + '" y2="' + ly + '" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="3 4" opacity="0.85"/>';
+    s += '<text x="' + (padL + 4) + '" y="' + (ly - 6) + '" style="fill:#ffffff;font-weight:800;font-size:12px">LIVE ' + fmtPrice(a.price) + '</text>';
+  }
   s += "</svg>";
   return s;
 }
 
 document.getElementById("backBtn").addEventListener("click", function () {
   document.getElementById("chartView").style.display = "none";
-  document.getElementById("listView").style.display = "block";
+  document.getElementById("listView").style.display = "block"; currentChart=null;
 });
 document.getElementById("tabs").addEventListener("click", function (e) {
   var btn = e.target.closest(".tab");
@@ -314,10 +322,10 @@ document.getElementById("sort").addEventListener("change", render);
 
 var RAW_ALERTS = "https://raw.githubusercontent.com/cursoraiforwork99-debug/Mexc-1D-scaner/main/alerts.json";
 function loadAlerts() {
-return fetch(RAW_ALERTS + "?v=" + Date.now())
+return fetch(RAW_ALERTS + "?v=" + Date.now(), { cache: "no-store" })
   .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
   .catch(function () {
-    return fetch("alerts.json?v=" + Date.now())
+    return fetch("alerts.json?v=" + Date.now(), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
   })
   .then(function (d) {
@@ -348,6 +356,7 @@ return fetch(RAW_ALERTS + "?v=" + Date.now())
   });
 }
 loadAlerts();
+setInterval(function(){ if(document.getElementById("listView").style.display!=="none") loadAlerts(); }, 300000);
 
 var liveWs = null;
 function startLivePrices() {
@@ -433,7 +442,7 @@ document.getElementById("scanBtn").addEventListener("click", function () {
       var pct = Math.min(92, 8 + secs * 0.55);
       bar.style.width = pct + "%";
       hint.textContent = "Coins check ho rahe hain… " + secs + " second hue. Page band na karo.";
-      fetch(RAW_ALERTS + "?v=" + Date.now())
+      fetch(RAW_ALERTS + "?v=" + Date.now(), { cache: "no-store" })
         .then(function (r2) { return r2.json(); })
         .then(function (d) {
           if (new Date(d.generated_at).getTime() > startedAt) {
