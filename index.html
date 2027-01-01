@@ -79,7 +79,7 @@
   .draw-hint { color:#93a0b4; font-size:13px; line-height:1.55; margin:0 0 8px; min-height:20px; }
 .liq-box{background:#111722;border:1px solid #263044;border-radius:16px;padding:12px;margin:10px 0}.liq-head{display:flex;justify-content:space-between;gap:8px}.liq-live{color:#2fd08c;font-weight:800}.liq-walls{font-size:13px;line-height:1.55;color:#c7d0df}.liq-walls b{color:#fff}
 .liq-flex{display:flex;gap:8px;align-items:stretch}.liq-chart{flex:1 1 auto;min-width:0;background:#0d1320;border:1px solid #263044;border-radius:12px;overflow:hidden;touch-action:pan-y}.liq-panel{flex:0 0 158px;background:#0d1320;border:1px solid #263044;border-radius:12px;padding:8px;box-sizing:border-box;overflow:auto;max-height:600px}.liq-panel h4{margin:0 0 8px;font-size:12px;color:#93a0b4}.liq-row{display:block;width:100%;text-align:left;background:#141c2b;border:1px solid #263044;border-radius:9px;color:#e8ecf3;padding:7px;margin:0 0 6px;cursor:pointer;font-size:12px;line-height:1.45}.liq-row b{font-size:12.5px}.liq-zoom{display:flex;gap:8px;margin:8px 0}.liq-zoom button{flex:1;border:1px solid #263145;background:#141a26;color:#e8ecf3;border-radius:10px;padding:10px 0;font-size:16px;font-weight:800;cursor:pointer}
-.liq-chart svg{height:560px!important}
+.liq-chart{width:100%}.liq-chart svg{height:70vh!important;min-height:560px}.liq-strip{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.liq-strip button{border:1px solid #263145;background:#141c2b;color:#e8ecf3;border-radius:999px;padding:7px 10px;font-size:12px;cursor:pointer}
 .liq-bub{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;background:none;border:none;color:#e8ecf3;cursor:pointer;padding:6px 0;font-size:12px;line-height:1.35}
 .liq-bub .circ{border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;border:2.5px solid}
 .liq-bub.sell .circ{background:rgba(255,92,108,.38);border-color:#ff5c6c}
@@ -93,7 +93,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v24 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v25 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -160,7 +160,7 @@
   <div class="tf-row" id="liqTfRow"><button class="tf-btn" data-ltf="60">1m</button><button class="tf-btn" data-ltf="300">5m</button><button class="tf-btn" data-ltf="900">15m</button><button class="tf-btn" data-ltf="3600">1H</button><button class="tf-btn" data-ltf="14400">4H</button><button class="tf-btn" data-ltf="86400">1D</button></div>
   <div class="liq-zoom"><button data-lzoom="1">＋ Zoom In</button><button data-lzoom="-1">－ Zoom Out</button></div>
   <div class="tv-note">Ye liquidity wala chart TradingView se bilkul alag hai — timeframe aur zoom sirf isi chart par lagega. Zoom out = zyada bubbles/levels, zoom in = kam magar baray saaf bubbles. Bubble par tap karo, detail neeche aayegi. Chart par pinch ya mouse wheel se bhi zoom hota hai.</div>
-  <div class="liq-flex"><div class="liq-chart" id="liqChart">Pending buy/sell orders load ho rahe hain…</div><div class="liq-panel" id="liqPanel"><h4>LIQUIDITY LEVELS</h4>Load ho raha hai…</div></div>
+  <div class="liq-chart" id="liqChart">Pending buy/sell orders load ho rahe hain…</div><div class="liq-strip" id="liqStrip"></div>
   <div class="liq-walls" id="liqDetail" style="margin-top:10px">Bubble par tap karo — entry/limit price, order size USD, BUY/SELL aur total liquidity yahan aayegi.</div>
   <div class="tv-note">Har bubble apni price par atka hai, bareek shadow line right price scale ke usi level ko touch karti hai. Ye sirf order book mein dikhai dene walay pending limit orders hain. Leverage aur liquidation price exchange public data mein nahi deta — is liye wo fake/andaazay se nahi dikhaye jate.</div></div>
   <div class="chart-h">Signal chart (band candle) — yahan bhi draw karo</div>
@@ -331,7 +331,7 @@ function startLiquidity(a){
   document.querySelectorAll('[data-ltf]').forEach(function(x){x.classList.toggle('active',+x.getAttribute('data-ltf')===liqTf)});
   document.getElementById('liqStatus').textContent='connect ho raha hai…';
   document.getElementById('liqChart').textContent='Pending buy/sell orders load ho rahe hain…';
-  document.getElementById('liqPanel').innerHTML='<h4>🫧 LIQUIDITY BUBBLES</h4>Load ho raha hai…';
+  document.getElementById('liqStrip').innerHTML='';
   if(liqWs){try{liqWs.close()}catch(e){}}
   try{liqWs=new WebSocket('wss://contract.mexc.com/edge')}catch(e){document.getElementById('liqStatus').textContent='connect nahi hua';return}
   liqWs.onopen=function(){
@@ -403,12 +403,12 @@ function renderLiquidity(d,force){
     else candles.push({t:ft,o:mid,h:mid,l:mid,c:mid,_forming:true});
     liqCandles=candles;
   }
-  var W=500,H=600,padT=26,padB=26,ih=H-padT-padB,plotL=10,plotR=300,bx=348,scaleX=402;
+  var W=720,H=700,padT=26,padB=26,ih=H-padT-padB,plotL=10,plotR=560,bx=505,scaleX=575;
   var cMin=Math.min.apply(null,candles.map(function(c){return c.l}).concat([mid])),cMax=Math.max.apply(null,candles.map(function(c){return c.h}).concat([mid]));
   var minP=Math.min(cMin,mid*(1-range/100)),maxP=Math.max(cMax,mid*(1+range/100));
   var padP=(maxP-minP)*0.05||mid*0.01;minP-=padP;maxP+=padP;
   function Y(price){return padT+(maxP-price)/(maxP-minP)*ih}
-  var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:560px;display:block" preserveAspectRatio="none" role="img" aria-label="Liquidity candlestick chart">';
+  var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:70vh;min-height:560px;display:block" preserveAspectRatio="none" role="img" aria-label="Liquidity candlestick chart">';
   s+='<defs><clipPath id="liqClip"><rect x="'+plotL+'" y="'+padT+'" width="'+(plotR-plotL)+'" height="'+ih+'"/></clipPath></defs>';
   // grid + right price scale
   for(var gi=0;gi<=8;gi++){var gp=minP+(maxP-minP)*gi/8,gy=Y(gp);
@@ -441,28 +441,22 @@ function renderLiquidity(d,force){
   var shownSet={};shown.forEach(function(x){shownSet[x.side+x.dist.toFixed(3)]=1});
   all.forEach(function(x){if(!shownSet[x.side+x.dist.toFixed(3)])s+='<circle cx="'+bx+'" cy="'+Y(x.price)+'" r="3" fill="'+(x.side==='buy'?'#2fd08c':'#ff5c6c')+'" fill-opacity="0.5"/>'});
   window.liqShown=shown;
-  var rBase=[30,26,22,18,15][liqZoomIdx];
+  var rBase=[58,52,46,38,32][liqZoomIdx];
   shown.slice().sort(function(a,b){return a.usd-b.usd}).forEach(function(x){
     var idx=window.liqShown.indexOf(x);
-    var r=rBase*0.55+Math.sqrt(x.usd/max)*rBase,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=Y(x.price);
-    s+='<line x1="'+plotR+'" y1="'+y+'" x2="'+scaleX+'" y2="'+y+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
-    s+='<circle cx="'+bx+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.42" stroke="'+c+'" stroke-width="2.2" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
-    s+='<text x="'+bx+'" y="'+(y+4)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>30?14:11)+'" style="pointer-events:none">'+fmtUsd(x.usd)+'</text>';
+    var r=24+Math.sqrt(x.usd/max)*(rBase-24),c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=Y(x.price);
+    s+='<line x1="'+(bx+r)+'" y1="'+y+'" x2="'+scaleX+'" y2="'+y+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
+    s+='<circle cx="'+bx+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.18" stroke="'+c+'" stroke-width="2.2" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
+    s+='<text x="'+bx+'" y="'+(y+5)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>40?17:13)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
+    s+='<text x="'+(bx-r-8)+'" y="'+(y+4)+'" text-anchor="end" fill="'+c+'" font-weight="800" font-size="13" style="pointer-events:none">'+fmtPrice(x.price)+' '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</text>';
   });
   s+='<text x="'+plotL+'" y="18" fill="#ff5c6c" font-weight="800" font-size="13">SELL liquidity</text>';
   s+='<text x="'+plotL+'" y="'+(H-7)+'" fill="#2fd08c" font-weight="800" font-size="13">BUY liquidity</text>';
   s+='<text x="'+(scaleX-70)+'" y="18" fill="#93a0b4" font-size="12">±'+range+'% · '+liqTfLabel()+'</text></svg>';
   document.getElementById('liqChart').innerHTML=s;
   document.getElementById('liqStatus').textContent='● LIVE';
-  // right panel: baray bubbles, SELL oopar BUY neeche, clickable
-  function bubHtml(x){
-    var idx=window.liqShown.indexOf(x);
-    var dia=Math.round(64+Math.sqrt(x.usd/max)*46);
-    return '<button class="liq-bub '+x.side+'" onclick="showLiqDetail('+idx+')"><span class="circ" style="width:'+dia+'px;height:'+dia+'px;font-size:'+(dia>92?16:13)+'px">'+fmtUsd(x.usd)+'</span><span><b>'+fmtPrice(x.price)+'</b> · '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</span><span style="color:#93a0b4">'+(x.side==='buy'?'🟢 BUY':'🔴 SELL')+' · '+x.orders+' orders</span></button>';
-  }
-  var sells=shown.filter(function(x){return x.side==='sell'}).sort(function(a,b){return b.price-a.price}).slice(0,5);
-  var buys=shown.filter(function(x){return x.side==='buy'}).sort(function(a,b){return b.price-a.price}).slice(0,5);
-  document.getElementById('liqPanel').innerHTML='<h4>🫧 LIQUIDITY BUBBLES</h4>'+(sells.map(bubHtml).join('')||'<div>SELL order nahi</div>')+'<div class="liq-mid">LIVE '+fmtPrice(mid)+'</div>'+(buys.map(bubHtml).join('')||'<div>BUY order nahi</div>')+'<div style="font-size:12px;color:#93a0b4;line-height:1.5;margin-top:8px">Total visible liquidity:<br><b style="color:#fff;font-size:15px">'+fmtUsd(window.liqTotal)+'</b></div>';
+  var top=shown.slice().sort(function(a,b){return b.usd-a.usd}).slice(0,6);
+  document.getElementById('liqStrip').innerHTML='<span style="align-self:center;color:#93a0b4;font-size:12px">Total visible liquidity <b style="color:#fff">'+fmtUsd(window.liqTotal)+'</b></span>'+top.map(function(x){var idx=window.liqShown.indexOf(x);return '<button onclick="showLiqDetail('+idx+')">'+(x.side==='buy'?'🟢 BUY':'🔴 SELL')+' '+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</button>'}).join('');
 }
 
 function openChart(a) {
