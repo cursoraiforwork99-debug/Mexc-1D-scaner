@@ -83,7 +83,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v15 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v16 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -520,6 +520,14 @@ function buildChart(a) {
            '" height="22" rx="6" fill="' + lv.col + '"/>';
       s += '<text x="' + (W - padR + 10) + '" y="' + (y + 4) +
            '" style="fill:#0b0e14;font-weight:800;font-size:12px">' + lv.label + " " + fmtPrice(lv.v) + '</text>';
+    });
+  }
+  if (a.type === "doji" && n >= 2) {
+    [[n-2,"DOJI","#6db3f2"],[n-1,"GREEN","#2fd08c"]].forEach(function(m){
+      var x=X(m[0]), y=Y(cs[m[0]].h)-18;
+      s += '<rect x="'+(x-26)+'" y="'+(y-11)+'" width="52" height="20" rx="6" fill="'+m[2]+'"/>';
+      s += '<text x="'+x+'" y="'+(y+3)+'" text-anchor="middle" style="fill:#0b0e14;font-weight:800;font-size:11px">'+m[1]+'</text>';
+      s += '<line x1="'+x+'" y1="'+(y+9)+'" x2="'+x+'" y2="'+Y(cs[m[0]].h)+'" stroke="'+m[2]+'" stroke-width="1.6"/>';
     });
   }
   if (a.price) {

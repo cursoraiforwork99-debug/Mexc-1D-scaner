@@ -288,7 +288,7 @@ def doji_alert(candles):
     return {
         "type": "doji",
         "side": None,
-        "detail": "Doji ke baad green close",
+        "detail": "Parson doji (" + datetime.fromtimestamp(prev["t"], tz=timezone.utc).strftime("%d %b") + ") -> kal green close (" + datetime.fromtimestamp(sig["t"], tz=timezone.utc).strftime("%d %b") + ") -> aaj nayi candle",
         "strength": strength,
         "_quality": min(green_body, 5) / 5,
         "_touches": [],
