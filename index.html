@@ -77,13 +77,14 @@
   .draw-btn { flex:1; border:1px solid #263145; background:#141a26; color:#c6cfdd; border-radius:10px; padding:11px 2px; font-size:13.5px; font-weight:700; cursor:pointer; }
   .draw-btn.active { background:#6db3f2; color:#08131f; border-color:#6db3f2; }
   .draw-hint { color:#93a0b4; font-size:13px; line-height:1.55; margin:0 0 8px; min-height:20px; }
+.liq-box{background:#111722;border:1px solid #263044;border-radius:16px;padding:12px;margin:10px 0}.liq-head{display:flex;justify-content:space-between;gap:8px}.liq-live{color:#2fd08c;font-weight:800}.liq-walls{font-size:13px;line-height:1.55;color:#c7d0df}.liq-walls b{color:#fff}
 </style>
 </head>
 <body>
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v16 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v17 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -145,6 +146,10 @@
     <div id="tvBox"></div>
   </div>
   <div class="tv-note">Left side walay tools se trendline aur horizontal line lagao, chart apne hisaab se set karo. Agar chart khaali aye to ye coin TradingView par nahi hai — oopar search se symbol badal lo, ya neeche signal chart dekho.</div>
+  <div class="chart-h">Liquidity Bubbles — pending orders</div>
+  <div class="liq-box"><div class="liq-head"><b>🫧 Order Book Liquidity</b><span class="liq-live" id="liqStatus">connect ho raha hai…</span></div>
+  <div id="liqBubbles"></div><div class="liq-walls" id="liqWalls">Pending buy/sell orders load ho rahe hain…</div>
+  <div class="tv-note">Hara bubble = neeche pending BUY orders, laal bubble = oopar pending SELL orders. Bubble jitna bara, us price par utni zyada liquidity. Ye sirf order book mein dikhai dene walay pending orders hain — hidden orders, stop loss aur liquidation levels exchange public nahi karta.</div></div>
   <div class="chart-h">Signal chart (band candle) — yahan bhi draw karo</div>
   <div class="draw-row">
     <button class="draw-btn" id="drawTrendBtn">╱ Trendline</button>
@@ -284,6 +289,55 @@ document.getElementById("tfRow").addEventListener("click",function(e){
   tvInterval=btn.getAttribute("data-tf");
   loadTV(currentChart);
 });
+
+// ---- Liquidity bubbles (MEXC order book) ----
+var liqWs=null, liqSymbol=null, liqTimer=null;
+function startLiquidity(a){
+  liqSymbol=a.symbol;
+  document.getElementById('liqStatus').textContent='connect ho raha hai…';
+  document.getElementById('liqBubbles').innerHTML='';
+  document.getElementById('liqWalls').textContent='Pending buy/sell orders load ho rahe hain…';
+  if(liqWs){try{liqWs.close()}catch(e){}}
+  try{liqWs=new WebSocket('wss://contract.mexc.com/edge')}catch(e){document.getElementById('liqStatus').textContent='connect nahi hua';return}
+  liqWs.onopen=function(){liqWs.send(JSON.stringify({method:'sub.depth.full',param:{symbol:a.symbol,limit:100}}));};
+  liqWs.onmessage=function(ev){
+    var m;try{m=JSON.parse(ev.data)}catch(e){return}
+    var d=m.data||m; if(!d||(!d.asks&&!d.bids))return;
+    if(m.symbol&&m.symbol!==liqSymbol)return;
+    renderLiquidity(d);
+  };
+  liqWs.onclose=function(){if(liqSymbol===a.symbol)document.getElementById('liqStatus').textContent='band — coin dobara kholo';};
+  clearInterval(liqTimer);liqTimer=setInterval(function(){if(liqWs&&liqWs.readyState===1)liqWs.send(JSON.stringify({method:'ping'}))},20000);
+}
+function normLevels(x){return (x||[]).map(function(v){return Array.isArray(v)?{p:+v[0],v:+v[1],n:+v[2]||1}:{p:+(v.p||v.price),v:+(v.v||v.vol||v.volume),n:+(v.n||v.count)||1}}).filter(function(v){return v.p>0&&v.v>0})}
+function renderLiquidity(d){
+  var asks=normLevels(d.asks),bids=normLevels(d.bids);if(!asks.length||!bids.length)return;
+  var mid=(asks[0].p+bids[0].p)/2;
+  function buckets(levels,side){
+    var map={};
+    levels.forEach(function(x){var dist=(x.p-mid)/mid*100;var key=Math.round(dist/0.05)*0.05;if(Math.abs(key)>2)return;var k=key.toFixed(2);if(!map[k])map[k]={dist:key,price:x.p,vol:0,orders:0,side:side};map[k].vol+=x.v;map[k].orders+=x.n;});
+    return Object.keys(map).map(function(k){return map[k]});
+  }
+  var all=buckets(bids,'buy').concat(buckets(asks,'sell'));
+  var max=Math.max.apply(null,all.map(function(x){return x.vol}).concat([1]));
+  var W=720,H=430,padL=72,padR=92,padT=24,padB=34,iw=W-padL-padR,ih=H-padT-padB;
+  var minP=mid*0.98,maxP=mid*1.02;
+  function X(dist){return padL+(dist+2)/4*iw} function Y(price){return padT+(maxP-price)/(maxP-minP)*ih}
+  var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">';
+  [-2,-1,0,1,2].forEach(function(v){s+='<line x1="'+X(v)+'" y1="'+padT+'" x2="'+X(v)+'" y2="'+(H-padB)+'" stroke="#263044"/><text x="'+X(v)+'" y="'+(H-10)+'" text-anchor="middle" fill="#8fa0b8" font-size="13">'+(v>0?'+':'')+v+'%</text>'});
+  s+='<line x1="'+padL+'" y1="'+Y(mid)+'" x2="'+(W-padR)+'" y2="'+Y(mid)+'" stroke="#fff" stroke-dasharray="7 6"/><text x="'+(W-padR+8)+'" y="'+(Y(mid)+4)+'" fill="#fff" font-weight="800" font-size="14">LIVE '+fmtPrice(mid)+'</text>';
+  all.sort(function(a,b){return a.vol-b.vol}).forEach(function(x){
+    var r=5+Math.sqrt(x.vol/max)*34,c=x.side==='buy'?'#2fd08c':'#ff5c6c';
+    s+='<circle cx="'+X(x.dist)+'" cy="'+Y(x.price)+'" r="'+r+'" fill="'+c+'" fill-opacity="0.42" stroke="'+c+'" stroke-width="2"><title>'+x.side.toUpperCase()+' '+fmtPrice(x.price)+' · orders '+x.orders+'</title></circle>';
+    if(r>22)s+='<text x="'+X(x.dist)+'" y="'+(Y(x.price)+4)+'" text-anchor="middle" fill="#fff" font-weight="800" font-size="12">'+fmtPrice(x.price)+'</text>';
+  });
+  s+='</svg>';
+  document.getElementById('liqBubbles').innerHTML=s;
+  document.getElementById('liqStatus').textContent='● LIVE';
+  var top=all.slice().sort(function(a,b){return b.vol-a.vol}).slice(0,5);
+  document.getElementById('liqWalls').innerHTML='<b>Sab se bari liquidity walls:</b><br>'+top.map(function(x){return (x.side==='buy'?'🟢 BUY':'🔴 SELL')+' <b>'+fmtPrice(x.price)+'</b> ('+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%) · '+x.orders+' pending orders'}).join('<br>');
+}
+
 function openChart(a) {
   currentChart=a;
   drawMode = null; pendingPoint = null; previewPoint = null;
@@ -302,6 +356,7 @@ function openChart(a) {
     (a.change_pct >= 0 ? "+" : "") + a.change_pct.toFixed(2) + '% band candle</div>';
   tvInterval = (a.type==="trade4h" || a.tf==="4H") ? "240" : "D";
   loadTV(a);
+  startLiquidity(a);
   document.getElementById("chartBox").innerHTML = buildChart(a);
   document.getElementById("chartNote").innerHTML =
     "Aakhri " + a.candles.length + " band " + (a.tf || "1D") + " candles" +
