@@ -93,7 +93,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v27 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v28 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -162,7 +162,7 @@
   <div class="tv-note">Ye liquidity wala chart TradingView se bilkul alag hai — timeframe aur zoom sirf isi chart par lagega. Zoom out = zyada bubbles/levels, zoom in = kam magar baray saaf bubbles. Bubble par tap karo, detail neeche aayegi. Chart par pinch ya mouse wheel se bhi zoom hota hai.</div>
   <div class="liq-chart" id="liqChart">Pending buy/sell orders load ho rahe hain…</div><div class="liq-strip" id="liqStrip"></div>
   <div class="liq-walls" id="liqDetail" style="margin-top:10px">Bubble par tap karo — entry/limit price, order size USD, BUY/SELL aur total liquidity yahan aayegi.</div>
-  <div class="tv-note">Har bubble apni price par atka hai, bareek shadow line right price scale ke usi level ko touch karti hai. Ye sirf order book mein dikhai dene walay pending limit orders hain. Leverage aur liquidation price exchange public data mein nahi deta — is liye wo fake/andaazay se nahi dikhaye jate.</div></div>
+  <div class="tv-note">Har bubble candles ke saath apni price par atka hai — laal SELL oopar, hara BUY neeche, jitna bara order utna bara transparent bubble. Bareek shadow line right price scale ke usi level ko touch karti hai. Ye sirf order book mein dikhai dene walay pending limit orders hain. Leverage aur liquidation price exchange public data mein nahi deta — is liye wo fake/andaazay se nahi dikhaye jate.</div></div>
   <div class="chart-h">Signal chart (band candle) — yahan bhi draw karo</div>
   <div class="draw-row">
     <button class="draw-btn" id="drawTrendBtn">╱ Trendline</button>
@@ -437,7 +437,7 @@ function renderLiquidity(d,force){
   s+='<line x1="'+plotL+'" y1="'+Y(mid)+'" x2="'+scaleX+'" y2="'+Y(mid)+'" stroke="#fff" stroke-dasharray="6 5" stroke-opacity="0.75"/>';
   s+='<rect x="'+(scaleX+2)+'" y="'+(Y(mid)-13)+'" width="104" height="26" rx="6" fill="#fff"/><text x="'+(scaleX+54)+'" y="'+(Y(mid)+4)+'" text-anchor="middle" fill="#0b0e14" font-weight="900" font-size="13">'+fmtPrice(mid)+'</text>';
   // bubbles: zoom ke hisaab se tadaad, separation se overlap nahi
-  var perSide=[3,4,5,6,8][liqZoomIdx],rBase=[64,60,56,48,40][liqZoomIdx]; function bubR(x){return 28+Math.sqrt(x.usd/max)*(rBase-28);}
+  var perSide=[3,4,5,6,8][liqZoomIdx],rBase=[66,62,58,50,42][liqZoomIdx]; function bubR(x){return 15+Math.pow(x.usd/max,0.42)*(rBase-15);}
   var shown=[];
   ['buy','sell'].forEach(function(side){
     var picked=[];
@@ -448,62 +448,64 @@ function renderLiquidity(d,force){
   });
   // chhotay orders ke dots nahi — sirf baray transparent bubbles
   window.liqShown=shown;
-  // Layout: bubbles column mein NAHI — chart ke andar alag alag jagah
-  // bikhray hue (different x aur y), SELL oopar, BUY neeche, overlap nahi.
-  // Shadow line har bubble se us ki asal price level (right scale) tak jati hai.
+  // Layout (v28, TikTok Volume Bubbles style): bubbles candles ke saath
+  // anchored hain — x candle slots par phaila hua (sab se bara order recent
+  // candles ke qareeb), y apni price level par, SELL level se thora oopar,
+  // BUY thora neeche. Column nahi, random floating nahi, overlap nahi.
   var lay=shown.slice();
   lay.forEach(function(x){x._r=bubR(x);});
-  function hash01(str){var h=2166136261;for(var i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return ((h>>>0)%10000)/10000;}
   ['sell','buy'].forEach(function(side){
-    var grp=lay.filter(function(x){return x.side===side});
-    if(!grp.length)return;
-    var top=side==='sell'?padT+8:H/2+16, bot=side==='sell'?H/2-16:H-padB-8;
+    var grp=lay.filter(function(x){return x.side===side}).sort(function(a,b){return b.usd-a.usd});
     grp.forEach(function(x,i){
-      var hx=hash01(side+'x'+x.price.toPrecision(10)+Math.round(x.usd));
-      var hy=hash01(side+'y'+x.price.toPrecision(10)+Math.round(x.usd)*7+i);
-      x._x=plotL+75+hx*(scaleX-95-(plotL+75));
-      x._y=top+x._r+hy*Math.max(10,(bot-top)-x._r*2);
+      var frac=grp.length>1?0.86-(i*(0.72/(grp.length-1))):0.72;
+      if(side==='buy')frac=Math.max(0.08,frac-0.055);
+      var ci=Math.max(0,Math.min(n-1,Math.round(frac*(n-1))));
+      x._ax=plotL+slot*(ci+0.5);
+      var py=Y(x.price);
+      x._ay=py+(side==='sell'?-x._r*0.38:x._r*0.38);
+      x._x=x._ax;x._y=x._ay;
     });
-    // collision avoidance: overlap ho to dhakelo, bounds ke andar rakho
-    for(var iter=0;iter<90;iter++){
-      var moved=false;
-      for(var i=0;i<grp.length;i++)for(var j=i+1;j<grp.length;j++){
-        var a=grp[i],b=grp[j],dx=b._x-a._x,dy=b._y-a._y;
-        var dist=Math.hypot(dx,dy),minD=a._r+b._r+10;
-        if(dist<minD){
-          if(dist<0.01){dx=hash01('d'+i+j)-0.5;dy=hash01('e'+i+j)-0.5;dist=Math.hypot(dx,dy)||1;}
-          var push=(minD-dist)/2,ux=dx/dist,uy=dy/dist;
-          a._x-=ux*push;a._y-=uy*push;b._x+=ux*push;b._y+=uy*push;moved=true;
-        }
-      }
-      grp.forEach(function(x){
-        x._x=Math.max(plotL+x._r+4,Math.min(scaleX-x._r-14,x._x));
-        x._y=Math.max(top+x._r,Math.min(bot-x._r,x._y));
-      });
-      if(!moved)break;
-    }
-    // phir bhi overlap rahe to bubble thora chhota karke dobara jagah banao
-    var stillOverlap=function(){for(var i=0;i<grp.length;i++)for(var j=i+1;j<grp.length;j++){if(Math.hypot(grp[j]._x-grp[i]._x,grp[j]._y-grp[i]._y)<grp[i]._r+grp[j]._r+6)return true;}return false;};
-    var shrink=0;
-    while(stillOverlap()&&shrink<6){
-      grp.forEach(function(x){x._r=Math.max(20,x._r*0.88);});
-      for(var iter2=0;iter2<60;iter2++){
-        for(var i2=0;i2<grp.length;i2++)for(var j2=i2+1;j2<grp.length;j2++){
-          var a2=grp[i2],b2=grp[j2],dx2=b2._x-a2._x,dy2=b2._y-a2._y,d2=Math.hypot(dx2,dy2),m2=a2._r+b2._r+8;
-          if(d2<m2&&d2>0.01){var p2=(m2-d2)/2;a2._x-=dx2/d2*p2;a2._y-=dy2/d2*p2;b2._x+=dx2/d2*p2;b2._y+=dy2/d2*p2;}
-        }
-        grp.forEach(function(x){x._x=Math.max(plotL+x._r+4,Math.min(scaleX-x._r-14,x._x));x._y=Math.max(top+x._r,Math.min(bot-x._r,x._y));});
-      }
-      shrink++;
-    }
   });
+  function clampBub(x){
+    x._x=Math.max(plotL+x._r+2,Math.min(scaleX-x._r-8,x._x));
+    x._y=Math.max(padT+x._r,Math.min(H-padB-x._r,x._y));
+  }
+  lay.forEach(clampBub);
+  // 2D collision avoidance sab bubbles par, anchor ki taraf halki wapsi ke saath
+  for(var iter=0;iter<140;iter++){
+    var moved=false;
+    for(var i=0;i<lay.length;i++)for(var j=i+1;j<lay.length;j++){
+      var a=lay[i],b=lay[j],dx=b._x-a._x,dy=b._y-a._y;
+      var dist=Math.hypot(dx,dy),minD=a._r+b._r+7;
+      if(dist<minD){
+        if(dist<0.01){dx=(i-j)||1;dy=0.6;dist=Math.hypot(dx,dy);}
+        var push=(minD-dist)/2,ux=dx/dist,uy=dy/dist;
+        a._x-=ux*push;a._y-=uy*push*0.75;b._x+=ux*push;b._y+=uy*push*0.75;moved=true;
+      }
+    }
+    lay.forEach(function(x){x._x+=(x._ax-x._x)*0.02;x._y+=(x._ay-x._y)*0.02;clampBub(x);});
+    if(!moved)break;
+  }
+  var stillOverlap=function(){for(var i=0;i<lay.length;i++)for(var j=i+1;j<lay.length;j++){if(Math.hypot(lay[j]._x-lay[i]._x,lay[j]._y-lay[i]._y)<lay[i]._r+lay[j]._r+4)return true;}return false;};
+  var shrink=0;
+  while(stillOverlap()&&shrink<7){
+    lay.forEach(function(x){x._r=Math.max(13,x._r*0.9);});
+    for(var iter2=0;iter2<80;iter2++){
+      for(var i2=0;i2<lay.length;i2++)for(var j2=i2+1;j2<lay.length;j2++){
+        var a2=lay[i2],b2=lay[j2],dx2=b2._x-a2._x,dy2=b2._y-a2._y,d2=Math.hypot(dx2,dy2),m2=a2._r+b2._r+6;
+        if(d2<m2&&d2>0.01){var p2=(m2-d2)/2;a2._x-=dx2/d2*p2;a2._y-=dy2/d2*p2*0.75;b2._x+=dx2/d2*p2;b2._y+=dy2/d2*p2*0.75;}
+      }
+      lay.forEach(clampBub);
+    }
+    shrink++;
+  }
   lay.slice().sort(function(a,b){return a.usd-b.usd}).forEach(function(x){
     var idx=window.liqShown.indexOf(x);
     var r=x._r,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=x._y,px=x._x,py=Math.max(padT,Math.min(H-padB,Y(x.price)));
     s+='<line x1="'+(px+r*0.7)+'" y1="'+y+'" x2="'+scaleX+'" y2="'+py+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
     s+='<circle cx="'+scaleX+'" cy="'+py+'" r="2.5" fill="'+c+'" fill-opacity="0.8"/>';
-    s+='<circle cx="'+px+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.18" stroke="'+c+'" stroke-width="2.2" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
-    s+='<text x="'+px+'" y="'+(y+5)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>40?17:13)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
+    s+='<circle cx="'+px+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.30" stroke="'+c+'" stroke-width="2.2" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
+    s+='<text x="'+px+'" y="'+(y+5)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>42?16:r>28?13:10.5)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
     s+='<text x="'+px+'" y="'+(y+r+15)+'" text-anchor="middle" fill="'+c+'" font-weight="800" font-size="13" style="pointer-events:none">'+fmtPrice(x.price)+' '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</text>';
   });
   s+='<text x="'+plotL+'" y="18" fill="#ff5c6c" font-weight="800" font-size="13">SELL liquidity</text>';
