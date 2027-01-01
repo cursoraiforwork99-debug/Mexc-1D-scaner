@@ -107,6 +107,37 @@ def get_candles(symbol, interval="Day1", days=225):
     return closed
 
 
+LIQ_INTERVALS = [("Min1", 60), ("Min5", 300), ("Min15", 900),
+                 ("Min60", 3600), ("Hour4", 14400), ("Day1", 86400)]
+
+
+def get_liq_candles(symbol):
+    """Liquidity chart ke liye har timeframe ki aakhri 36 candles
+    (band + ban rahi candle), [t,o,h,l,c] format mein. Fail = khaali."""
+    out = {}
+    for interval, secs in LIQ_INTERVALS:
+        try:
+            start = int(time.time()) - secs * 50
+            url = f"/api/v1/contract/kline/{symbol}?interval={interval}&start={start}"
+            data = fetch_json(url, retries=2, timeout=9).get("data") or {}
+            times = data.get("time") or []
+            rows = []
+            for i, t in enumerate(times):
+                try:
+                    rows.append([int(t), rnd(float(data["open"][i])),
+                                 rnd(float(data["high"][i])),
+                                 rnd(float(data["low"][i])),
+                                 rnd(float(data["close"][i]))])
+                except (KeyError, IndexError, TypeError, ValueError):
+                    continue
+            rows.sort(key=lambda r: r[0])
+            out[interval] = [r for r in rows if r[1] and r[4]][-36:]
+        except Exception as e:  # noqa: BLE001
+            print(f"liq candles fail {symbol} {interval}: {e}", file=sys.stderr)
+            out[interval] = []
+    return out
+
+
 def pivots(candles, side, window=PIVOT_WINDOW, min_gap=MIN_TOUCH_GAP):
     """Major swing pivots. side='high' resistance, 'low' support."""
     n = len(candles)
@@ -626,6 +657,20 @@ def main():
                     print(f"fail dobara {futures[fut]}: {e}", file=sys.stderr)
     alerts.sort(key=lambda a: a["strength"], reverse=True)
     trades.sort(key=lambda a: a["score"], reverse=True)
+    # Liquidity chart candles: sirf alert/trade walay unique coins ke liye
+    liq_symbols = sorted({a["symbol"] for a in alerts} | {t["symbol"] for t in trades})
+    liq_map = {}
+    if liq_symbols:
+        print(f"Liquidity candles: {len(liq_symbols)} coins x 6 timeframe", flush=True)
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            futures = {ex.submit(get_liq_candles, s): s for s in liq_symbols}
+            for fut in as_completed(futures):
+                try:
+                    liq_map[futures[fut]] = fut.result()
+                except Exception:  # noqa: BLE001
+                    liq_map[futures[fut]] = {}
+    for a in alerts + trades:
+        a["liq_candles"] = liq_map.get(a["symbol"], {})
     signal_date = max((a["date"] for a in alerts), default=None)
     out = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
