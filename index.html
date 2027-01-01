@@ -93,7 +93,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v29 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v30 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -162,7 +162,7 @@
   <div class="tv-note">Ye liquidity wala chart TradingView se bilkul alag hai — timeframe aur zoom sirf isi chart par lagega. Zoom out = zyada bubbles/levels, zoom in = kam magar baray saaf bubbles. Bubble par tap karo, detail neeche aayegi. Chart par pinch ya mouse wheel se bhi zoom hota hai.</div>
   <div class="liq-chart" id="liqChart">Pending buy/sell orders load ho rahe hain…</div><div class="liq-strip" id="liqStrip"></div>
   <div class="liq-walls" id="liqDetail" style="margin-top:10px">Bubble par tap karo — entry/limit price, order size USD, BUY/SELL aur total liquidity yahan aayegi.</div>
-  <div class="tv-note">Har bubble candles ke saath apni price par atka hai — laal SELL oopar, hara BUY neeche, jitna bara order utna bara transparent bubble. Bareek shadow line right price scale ke usi level ko touch karti hai. Ye sirf order book mein dikhai dene walay pending limit orders hain. Leverage aur liquidation price exchange public data mein nahi deta — is liye wo fake/andaazay se nahi dikhaye jate.</div></div>
+  <div class="tv-note">Har bubble candles ke saath apni jagah tika rehta hai — laal SELL oopar, hara BUY neeche, jitna bara order utna bara transparent bubble. Price bubble ke level ko touch kar le to order hit samjho, bubble khatam ho jata hai. Bareek shadow line right price scale ke usi level ko touch karti hai. Ye sirf order book mein dikhai dene walay pending limit orders hain. Leverage aur liquidation price exchange public data mein nahi deta — is liye wo fake/andaazay se nahi dikhaye jate.</div></div>
   <div class="chart-h">Signal chart (band candle) — yahan bhi draw karo</div>
   <div class="draw-row">
     <button class="draw-btn" id="drawTrendBtn">╱ Trendline</button>
@@ -307,6 +307,7 @@ document.getElementById("tfRow").addEventListener("click",function(e){
 var liqWs=null, liqSymbol=null, liqTimer=null, liqTf=300, liqZoomIdx=2, liqCandles=[], liqKline={}, liqLastDepth=null, liqLastRender=0, liqPinchDist=0, liqAlert=null;
 var LIQ_RANGES=[0.5,1,2,4,8];
 window.liqShown=[]; window.liqTotal=0;
+var liqBubblePos={}, liqHitFlash=[]; // stable bubble positions (side+bucket key) + hit flashes
 function liqInterval(){return liqTf<=60?'Min1':liqTf<=300?'Min5':liqTf<=900?'Min15':liqTf<=3600?'Min60':liqTf<=14400?'Hour4':'Day1';}
 function liqTfLabel(){return liqTf>=86400?'1D':liqTf>=14400?'4H':liqTf>=3600?'1H':(liqTf/60)+'m';}
 function liqSubscribeKline(){if(liqWs&&liqWs.readyState===1&&liqSymbol)liqWs.send(JSON.stringify({method:'sub.kline',param:{symbol:liqSymbol,interval:liqInterval()}}));}
@@ -326,7 +327,7 @@ document.addEventListener('touchmove',function(e){
 },{passive:true});
 document.addEventListener('touchend',function(){liqPinchDist=0;});
 function startLiquidity(a){
-  liqSymbol=a.symbol;liqKline={};liqLastDepth=null;liqAlert=a;
+  liqSymbol=a.symbol;liqKline={};liqLastDepth=null;liqAlert=a;liqBubblePos={};liqHitFlash=[];
   liqCandles=(a.candles||[]).slice(-48).map(function(c){return{t:c.t,o:+c.o,h:+c.h,l:+c.l,c:+c.c};}).filter(function(c){return c.o>0&&c.c>0});
   document.querySelectorAll('[data-ltf]').forEach(function(x){x.classList.toggle('active',+x.getAttribute('data-ltf')===liqTf)});
   document.getElementById('liqStatus').textContent='connect ho raha hai…';
@@ -385,11 +386,14 @@ function renderLiquidity(d,force){
   function buckets(levels,side){
     var map={};
     levels.forEach(function(x){var dist=(x.p-mid)/mid*100;var key=Math.round(dist/bucketW)*bucketW;if(Math.abs(key)>range)return;var k=key.toFixed(3);
-      if(!map[k])map[k]={dist:key,price:mid*(1+key/100),vol:0,orders:0,side:side};
+      if(!map[k])map[k]={dist:key,price:mid*(1+key/100),vol:0,orders:0,side:side,key:side+'|'+k};
       map[k].vol+=x.v;map[k].orders+=x.n;});
     return Object.keys(map).map(function(k){var b=map[k];b.qty=b.vol*cs;b.usd=b.qty*b.price;return b});
   }
-  var all=buckets(bids,'buy').concat(buckets(asks,'sell'));
+  var all=buckets(bids,'buy').concat(buckets(asks,'sell')).filter(function(x){
+    // order hit: price bubble level ko touch/cross kar jaye to bubble khatam
+    return x.side==='sell' ? x.price>mid : x.price<mid;
+  });
   var max=Math.max.apply(null,all.map(function(x){return x.usd}).concat([1]));
   // candles: asal timeframe candles (liq_candles seed) + live kline/forming update
   var kc=Object.keys(liqKline).map(function(k){return liqKline[k]}).sort(function(a,b){return a.t-b.t});
@@ -402,18 +406,50 @@ function renderLiquidity(d,force){
     seed=liqCandles.slice();
     if(!matchTf)seedNote=' · candle seed purana';
   }
+  var ft0=Math.floor(nowMs/1000/liqTf)*liqTf;
   var byT={};seed.forEach(function(c){byT[c.t]={t:c.t,o:c.o,h:c.h,l:c.l,c:c.c};});
-  kc.forEach(function(c){byT[c.t]=c;});
+  kc.forEach(function(c){
+    // sirf isi timeframe ki, taaza aur sane kline qabool karo
+    if(c.t%liqTf!==0||c.t<ft0-liqTf*40||c.t>ft0+liqTf)return;
+    if(Math.abs(c.o-mid)/mid>0.2||Math.abs(c.c-mid)/mid>0.2)return;
+    byT[c.t]={t:c.t,o:c.o,h:c.h,l:c.l,c:c.c};
+  });
   var candles=Object.keys(byT).map(function(k){return byT[k]}).sort(function(a,b){return a.t-b.t}).slice(-36);
+  // outlier / ghalat candles saaf karo: body live price se 20% se zyada door ho to hatao,
+  // wick ko body ke gird sane hadd tak clip karo taake giant wick na bane
+  candles=candles.filter(function(c){
+    return c.o>0&&c.c>0&&Math.abs(c.o-mid)/mid<=0.2&&Math.abs(c.c-mid)/mid<=0.2;
+  });
+  var ranges=candles.map(function(c){return Math.abs(c.c-c.o)}).sort(function(a,b){return a-b});
+  var medRange=ranges.length?ranges[Math.floor(ranges.length/2)]:mid*0.001;
+  var wickCap=Math.max(medRange*3,mid*0.004);
+  candles=candles.map(function(c){
+    var hi=Math.max(c.o,c.c),lo=Math.min(c.o,c.c);
+    return {t:c.t,o:c.o,c:c.c,
+      h:Math.min(Math.max(c.h,hi),hi+wickCap),
+      l:Math.max(Math.min(c.l,lo),lo-wickCap)};
+  });
   var ft=Math.floor(nowMs/1000/liqTf)*liqTf;
   var lastC=candles[candles.length-1];
-  if(lastC&&lastC.t>=ft){lastC.c=mid;lastC.h=Math.max(lastC.h,mid);lastC.l=Math.min(lastC.l,mid);}
-  else if(lastC){candles.push({t:ft,o:lastC.c,h:Math.max(lastC.c,mid),l:Math.min(lastC.c,mid),c:mid});candles=candles.slice(-36);}
-  else candles=[{t:ft,o:mid,h:mid,l:mid,c:mid}];
+  if(lastC&&lastC.t===ft){
+    // ban rahi candle: sirf close live mid, high/low sane hadd mein
+    lastC.c=mid;
+    lastC.h=Math.max(lastC.h,Math.min(mid,Math.max(lastC.o,mid)+wickCap));
+    lastC.l=Math.min(lastC.l,Math.max(mid,Math.min(lastC.o,mid)-wickCap));
+    if(lastC.h<Math.max(lastC.o,lastC.c))lastC.h=Math.max(lastC.o,lastC.c);
+    if(lastC.l>Math.min(lastC.o,lastC.c))lastC.l=Math.min(lastC.o,lastC.c);
+  } else if(lastC&&lastC.t===ft-liqTf){
+    candles.push({t:ft,o:lastC.c,h:Math.max(lastC.c,mid),l:Math.min(lastC.c,mid),c:mid});
+    candles=candles.slice(-36);
+  } else {
+    // seed purana hai: purani close se giant candle mat banao, nayi candle live price se shuru
+    candles.push({t:ft,o:mid,h:mid,l:mid,c:mid});
+    candles=candles.slice(-36);
+  }
   var box=document.getElementById('liqChart');var W=Math.max(320,Math.round(box.clientWidth||360)),H=Math.max(560,Math.round(window.innerHeight*0.7)),padT=26,padB=26,ih=H-padT-padB,plotL=8,scaleX=W-96,plotR=scaleX-6;
-  // y-scale candles ke asal min/max se (padding ke saath), live price shamil
+  // y-scale candle bodies + clipped wicks se, live price shamil
   var minP=mid,maxP=mid;
-  candles.forEach(function(c){minP=Math.min(minP,c.l);maxP=Math.max(maxP,c.h);});
+  candles.forEach(function(c){minP=Math.min(minP,c.l,Math.min(c.o,c.c));maxP=Math.max(maxP,c.h,Math.max(c.o,c.c));});
   var padP=(maxP-minP)*0.07||mid*0.01;minP-=padP;maxP+=padP;
   function Y(price){return padT+(maxP-price)/(maxP-minP)*ih}
   var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:"+H+"px;display:block" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Liquidity candlestick chart">';
@@ -437,7 +473,7 @@ function renderLiquidity(d,force){
   s+='<line x1="'+plotL+'" y1="'+Y(mid)+'" x2="'+scaleX+'" y2="'+Y(mid)+'" stroke="#fff" stroke-dasharray="6 5" stroke-opacity="0.75"/>';
   s+='<rect x="'+(scaleX+2)+'" y="'+(Y(mid)-13)+'" width="92" height="24" rx="6" fill="#fff"/><text x="'+(scaleX+48)+'" y="'+(Y(mid)+4)+'" text-anchor="middle" fill="#0b0e14" font-weight="900" font-size="11.5">'+fmtPrice(mid)+'</text>';
   // bubbles: zoom ke hisaab se tadaad, separation se overlap nahi
-  var perSide=[4,6,8,10,12][liqZoomIdx],rMax=[36,35,34,31,28][liqZoomIdx]; function bubR(x){return 10+Math.sqrt(Math.max(0,x.usd/max))*(rMax-10);}
+  var perSide=[4,6,8,10,12][liqZoomIdx],rMax=[22,21,20,18,16][liqZoomIdx]; function bubR(x){return 7+Math.sqrt(Math.max(0,x.usd/max))*(rMax-7);}
   var shown=[];
   ['buy','sell'].forEach(function(side){
     var picked=[];
@@ -446,7 +482,18 @@ function renderLiquidity(d,force){
     });
     shown=shown.concat(picked);
   });
-  // chhotay orders ke dots nahi — sirf baray transparent bubbles
+  // order hit / level gayab: pehle dikhne wala bubble ab depth mein nahi aur
+  // price us level ko cross kar chuki hai to chhota flash dikha kar khatam karo
+  var allKeys={};all.forEach(function(x){allKeys[x.key]=1;});
+  (window.liqShown||[]).forEach(function(x){
+    if(x.key&&!allKeys[x.key]){
+      var crossed=(x.side==='sell'&&mid>=x.price)||(x.side==='buy'&&mid<=x.price);
+      var pos=liqBubblePos[x.key];
+      if(crossed&&pos)liqHitFlash.push({fx:pos.fx,fy:pos.fy,r:pos.r,side:x.side,born:nowMs});
+      delete liqBubblePos[x.key];
+    }
+  });
+  liqHitFlash=liqHitFlash.filter(function(f){return nowMs-f.born<700;});
   window.liqShown=shown;
   // Layout (v28, TikTok Volume Bubbles style): bubbles candles ke saath
   // anchored hain — x candle slots par phaila hua (sab se bara order recent
@@ -454,16 +501,25 @@ function renderLiquidity(d,force){
   // BUY thora neeche. Column nahi, random floating nahi, overlap nahi.
   var lay=shown.slice();
   lay.forEach(function(x){x._r=bubR(x);});
+  // Stable positions: jo bubble pehle se hai wo apni jagah tika rehta hai
+  // (side+price-bucket key se yaad), sirf naya bubble anchor par aata hai.
   ['sell','buy'].forEach(function(side){
     var grp=lay.filter(function(x){return x.side===side}).sort(function(a,b){return b.usd-a.usd});
     grp.forEach(function(x,i){
-      var frac=grp.length>1?0.88-(i*(0.78/(grp.length-1))):0.72;
-      if(side==='buy')frac=Math.max(0.08,frac-0.055);
-      var ci=Math.max(0,Math.min(n-1,Math.round(frac*(n-1))));
-      x._ax=plotL+slot*(ci+0.5);
-      var py=Y(x.price);
-      x._ay=py+(side==='sell'?-x._r*0.55:x._r*0.55);
-      x._x=x._ax;x._y=x._ay;
+      var pos=liqBubblePos[x.key];
+      if(pos){
+        x._x=plotL+pos.fx*(plotR-plotL);
+        x._y=padT+pos.fy*ih;
+        x._r=pos.r+(x._r-pos.r)*0.25;
+        x._ax=x._x;x._ay=x._y;x._stable=true;x._born=pos.born;
+      }else{
+        var frac=grp.length>1?0.88-(i*(0.78/(grp.length-1))):0.72;
+        if(side==='buy')frac=Math.max(0.08,frac-0.055);
+        var ci=Math.max(0,Math.min(n-1,Math.round(frac*(n-1))));
+        x._ax=plotL+slot*(ci+0.5);
+        x._ay=Y(x.price)+(side==='sell'?-x._r*0.55:x._r*0.55);
+        x._x=x._ax;x._y=x._ay;x._stable=false;x._born=nowMs;
+      }
     });
   });
   function clampBub(x){
@@ -471,43 +527,46 @@ function renderLiquidity(d,force){
     x._y=Math.max(padT+x._r,Math.min(H-padB-x._r,x._y));
   }
   lay.forEach(clampBub);
-  // 2D collision avoidance sab bubbles par, anchor ki taraf halki wapsi ke saath
+  // collision avoidance: stable bubbles nahi hilte, sirf naye adjust hote hain
   for(var iter=0;iter<140;iter++){
     var moved=false;
     for(var i=0;i<lay.length;i++)for(var j=i+1;j<lay.length;j++){
-      var a=lay[i],b=lay[j],dx=b._x-a._x,dy=b._y-a._y;
-      var dist=Math.hypot(dx,dy),minD=a._r+b._r+5;
+      var a=lay[i],b=lay[j];
+      if(a._stable&&b._stable)continue;
+      var dx=b._x-a._x,dy=b._y-a._y,dist=Math.hypot(dx,dy),minD=a._r+b._r+5;
       if(dist<minD){
         if(dist<0.01){dx=(i-j)||1;dy=0.6;dist=Math.hypot(dx,dy);}
-        var push=(minD-dist)/2,ux=dx/dist,uy=dy/dist;
-        a._x-=ux*push;a._y-=uy*push*0.75;b._x+=ux*push;b._y+=uy*push*0.75;moved=true;
+        var push=minD-dist,ux=dx/dist,uy=dy/dist;
+        if(a._stable){b._x+=ux*push;b._y+=uy*push*0.75;}
+        else if(b._stable){a._x-=ux*push;a._y-=uy*push*0.75;}
+        else{a._x-=ux*push/2;a._y-=uy*push*0.375;b._x+=ux*push/2;b._y+=uy*push*0.375;}
+        moved=true;
       }
     }
-    lay.forEach(function(x){x._x+=(x._ax-x._x)*0.02;x._y+=(x._ay-x._y)*0.02;clampBub(x);});
+    lay.forEach(function(x){if(!x._stable){x._x+=(x._ax-x._x)*0.02;x._y+=(x._ay-x._y)*0.02;}clampBub(x);});
     if(!moved)break;
   }
-  var stillOverlap=function(){for(var i=0;i<lay.length;i++)for(var j=i+1;j<lay.length;j++){if(Math.hypot(lay[j]._x-lay[i]._x,lay[j]._y-lay[i]._y)<lay[i]._r+lay[j]._r+4)return true;}return false;};
-  var shrink=0;
-  while(stillOverlap()&&shrink<7){
-    lay.forEach(function(x){x._r=Math.max(8,x._r*0.9);});
-    for(var iter2=0;iter2<80;iter2++){
-      for(var i2=0;i2<lay.length;i2++)for(var j2=i2+1;j2<lay.length;j2++){
-        var a2=lay[i2],b2=lay[j2],dx2=b2._x-a2._x,dy2=b2._y-a2._y,d2=Math.hypot(dx2,dy2),m2=a2._r+b2._r+6;
-        if(d2<m2&&d2>0.01){var p2=(m2-d2)/2;a2._x-=dx2/d2*p2;a2._y-=dy2/d2*p2*0.75;b2._x+=dx2/d2*p2;b2._y+=dy2/d2*p2*0.75;}
-      }
-      lay.forEach(clampBub);
-    }
-    shrink++;
-  }
+  // positions yaad rakho taake aglay tick par bubbles wahi tike rahen
+  lay.forEach(function(x){
+    liqBubblePos[x.key]={fx:(x._x-plotL)/(plotR-plotL),fy:(x._y-padT)/ih,r:x._r,born:x._born,seen:nowMs};
+  });
+  Object.keys(liqBubblePos).forEach(function(k){
+    if(nowMs-liqBubblePos[k].seen>120000)delete liqBubblePos[k];
+  });
   lay.slice().sort(function(a,b){return a.usd-b.usd}).forEach(function(x){
     var idx=window.liqShown.indexOf(x);
     var r=x._r,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=x._y,px=x._x,py=Math.max(padT,Math.min(H-padB,Y(x.price)));
     s+='<line x1="'+(px+r*0.7)+'" y1="'+y+'" x2="'+scaleX+'" y2="'+py+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
     s+='<circle cx="'+scaleX+'" cy="'+py+'" r="2.5" fill="'+c+'" fill-opacity="0.8"/>';
-    s+='<circle cx="'+px+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.30" stroke="'+c+'" stroke-width="1.8" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
-    if(r>=16)s+='<text x="'+px+'" y="'+(y+4)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>28?12:10.5)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
+    var fade=Math.min(1,Math.max(0.15,(nowMs-(x._born||nowMs))/400));
+    s+='<circle cx="'+px+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="'+(0.30*fade).toFixed(2)+'" stroke="'+c+'" stroke-opacity="'+fade.toFixed(2)+'" stroke-width="1.8" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
+    if(r>=15)s+='<text x="'+px+'" y="'+(y+3)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="8.5" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
     else s+='<text x="'+(px+r+4)+'" y="'+(y+4)+'" fill="#fff" font-weight="900" font-size="10.5" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
     s+='<text x="'+px+'" y="'+(y+r+12)+'" text-anchor="middle" fill="'+c+'" font-weight="700" font-size="9.5" style="pointer-events:none">'+fmtPrice(x.price)+' '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</text>';
+  });
+  liqHitFlash.forEach(function(f){
+    var age=(nowMs-f.born)/700,fc=f.side==='buy'?'#2fd08c':'#ff5c6c';
+    s+='<circle cx="'+(plotL+f.fx*(plotR-plotL))+'" cy="'+(padT+f.fy*ih)+'" r="'+(f.r*(1+age*0.9))+'" fill="none" stroke="'+fc+'" stroke-opacity="'+(0.85*(1-age)).toFixed(2)+'" stroke-width="2.5" style="pointer-events:none"/>';
   });
   s+='<text x="'+plotL+'" y="18" fill="#ff5c6c" font-weight="800" font-size="13">SELL liquidity</text>';
   s+='<text x="'+plotL+'" y="'+(H-7)+'" fill="#2fd08c" font-weight="800" font-size="13">BUY liquidity</text>';
