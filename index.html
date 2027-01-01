@@ -432,16 +432,29 @@ function renderLiquidity(d,force){
   ['buy','sell'].forEach(function(side){
     var picked=[];
     all.filter(function(x){return x.side===side}).sort(function(a,b){return b.usd-a.usd}).forEach(function(x){
-      if(picked.length<perSide&&picked.every(function(y){return Math.abs(Y(y.price)-Y(x.price))>=(bubR(y)+bubR(x))*0.82}))picked.push(x);
+      if(picked.length<perSide)picked.push(x);
     });
     shown=shown.concat(picked);
   });
   // chhotay orders ke dots nahi — sirf baray transparent bubbles
   window.liqShown=shown;
-  shown.slice().sort(function(a,b){return a.usd-b.usd}).forEach(function(x){
+  // Layout pass: bubbles vertically alag alag phailao, chahe prices qareeb hon.
+  // Shadow line har bubble se us ki asal price level (right scale) tak jati hai.
+  var lay=shown.slice().sort(function(a,b){return b.price-a.price});
+  lay.forEach(function(x){x._r=bubR(x);x._y=Y(x.price);});
+  var need=lay.reduce(function(a,x){return a+x._r*2+8},0), avail=ih-16;
+  if(need>avail){var f=avail/need;lay.forEach(function(x){x._r=Math.max(20,x._r*f);});}
+  for(var pass=0;pass<4;pass++){
+    for(var i=1;i<lay.length;i++){var md=lay[i-1]._r+lay[i]._r+8;if(lay[i]._y<lay[i-1]._y+md)lay[i]._y=lay[i-1]._y+md;}
+    lay[lay.length-1]._y=Math.min(lay[lay.length-1]._y,H-padB-lay[lay.length-1]._r);
+    for(var j=lay.length-2;j>=0;j--){var md2=lay[j]._r+lay[j+1]._r+8;if(lay[j]._y>lay[j+1]._y-md2)lay[j]._y=lay[j+1]._y-md2;}
+    lay[0]._y=Math.max(lay[0]._y,padT+lay[0]._r);
+  }
+  lay.slice().sort(function(a,b){return a.usd-b.usd}).forEach(function(x){
     var idx=window.liqShown.indexOf(x);
-    var r=bubR(x),c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=Y(x.price);
-    s+='<line x1="'+(bx+r)+'" y1="'+y+'" x2="'+scaleX+'" y2="'+y+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
+    var r=x._r,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=x._y,py=Y(x.price);
+    s+='<line x1="'+(bx+r)+'" y1="'+y+'" x2="'+scaleX+'" y2="'+py+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
+    s+='<circle cx="'+scaleX+'" cy="'+py+'" r="2.5" fill="'+c+'" fill-opacity="0.8"/>';
     s+='<circle cx="'+bx+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.18" stroke="'+c+'" stroke-width="2.2" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
     s+='<text x="'+bx+'" y="'+(y+5)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>40?17:13)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
     s+='<text x="'+(bx-r-8)+'" y="'+(y+4)+'" text-anchor="end" fill="'+c+'" font-weight="800" font-size="13" style="pointer-events:none">'+fmtPrice(x.price)+' '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</text>';
