@@ -84,7 +84,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v17 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v18 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -299,7 +299,7 @@ function startLiquidity(a){
   document.getElementById('liqWalls').textContent='Pending buy/sell orders load ho rahe hain…';
   if(liqWs){try{liqWs.close()}catch(e){}}
   try{liqWs=new WebSocket('wss://contract.mexc.com/edge')}catch(e){document.getElementById('liqStatus').textContent='connect nahi hua';return}
-  liqWs.onopen=function(){liqWs.send(JSON.stringify({method:'sub.depth.full',param:{symbol:a.symbol,limit:100}}));};
+  liqWs.onopen=function(){liqWs.send(JSON.stringify({method:'sub.depth.full',param:{symbol:a.symbol,limit:50}}));};
   liqWs.onmessage=function(ev){
     var m;try{m=JSON.parse(ev.data)}catch(e){return}
     var d=m.data||m; if(!d||(!d.asks&&!d.bids))return;
