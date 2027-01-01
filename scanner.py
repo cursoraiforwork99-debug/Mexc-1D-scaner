@@ -60,6 +60,7 @@ def fetch_json(path, retries=3, timeout=9):
 
 
 PRICES = {}
+CONTRACT_SIZES = {}
 
 
 def get_symbols(limit):
@@ -512,6 +513,7 @@ def make_alert(symbol, candles, p, tf):
         "tf": tf,
         "price": rnd(PRICES.get(symbol) or sig["c"]),
         "signal_close": rnd(sig["c"]),
+        "contract_size": CONTRACT_SIZES.get(symbol, 1),
         "change_pct": round(change_pct, 2),
         "date": date,
         "detail": p["detail"],
@@ -581,6 +583,13 @@ def scan_coin(symbol, do_trade=False):
 def main():
     limit = int(os.environ.get("SCAN_LIMIT", "0") or 0)
     symbols = get_symbols(limit)
+    try:
+        req = urllib.request.Request("https://api.mexc.com/api/v1/contract/detail", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            for row in json.load(r).get("data", []):
+                CONTRACT_SIZES[row["symbol"]] = float(row.get("contractSize") or 1)
+    except Exception as e:
+        print(f"contract sizes nahi mile: {e}", file=sys.stderr)
     trade_symbols = set(symbols[:TRADE_TOP_N])
     print(f"Scan shuru: {len(symbols)} coins (1D sab, 4H trade top {len(trade_symbols)})", flush=True)
     alerts, trades, cand_scores = [], [], []
