@@ -79,7 +79,7 @@
   .draw-hint { color:#93a0b4; font-size:13px; line-height:1.55; margin:0 0 8px; min-height:20px; }
 .liq-box{background:#111722;border:1px solid #263044;border-radius:16px;padding:12px;margin:10px 0}.liq-head{display:flex;justify-content:space-between;gap:8px}.liq-live{color:#2fd08c;font-weight:800}.liq-walls{font-size:13px;line-height:1.55;color:#c7d0df}.liq-walls b{color:#fff}
 .liq-flex{display:flex;gap:8px;align-items:stretch}.liq-chart{flex:1 1 auto;min-width:0;background:#0d1320;border:1px solid #263044;border-radius:12px;overflow:hidden;touch-action:pan-y}.liq-panel{flex:0 0 158px;background:#0d1320;border:1px solid #263044;border-radius:12px;padding:8px;box-sizing:border-box;overflow:auto;max-height:600px}.liq-panel h4{margin:0 0 8px;font-size:12px;color:#93a0b4}.liq-row{display:block;width:100%;text-align:left;background:#141c2b;border:1px solid #263044;border-radius:9px;color:#e8ecf3;padding:7px;margin:0 0 6px;cursor:pointer;font-size:12px;line-height:1.45}.liq-row b{font-size:12.5px}.liq-zoom{display:flex;gap:8px;margin:8px 0}.liq-zoom button{flex:1;border:1px solid #263145;background:#141a26;color:#e8ecf3;border-radius:10px;padding:10px 0;font-size:16px;font-weight:800;cursor:pointer}
-.liq-chart{width:100%}.liq-chart svg{height:70vh!important;min-height:560px}.liq-strip{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.liq-strip button{border:1px solid #263145;background:#141c2b;color:#e8ecf3;border-radius:999px;padding:7px 10px;font-size:12px;cursor:pointer}
+.liq-chart{width:100%}.liq-chart svg{display:block}.liq-strip{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.liq-strip button{border:1px solid #263145;background:#141c2b;color:#e8ecf3;border-radius:999px;padding:7px 10px;font-size:12px;cursor:pointer}
 .liq-bub{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;background:none;border:none;color:#e8ecf3;cursor:pointer;padding:6px 0;font-size:12px;line-height:1.35}
 .liq-bub .circ{border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;border:2.5px solid}
 .liq-bub.sell .circ{background:rgba(255,92,108,.38);border-color:#ff5c6c}
@@ -93,7 +93,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v28 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v29 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -410,18 +410,18 @@ function renderLiquidity(d,force){
   if(lastC&&lastC.t>=ft){lastC.c=mid;lastC.h=Math.max(lastC.h,mid);lastC.l=Math.min(lastC.l,mid);}
   else if(lastC){candles.push({t:ft,o:lastC.c,h:Math.max(lastC.c,mid),l:Math.min(lastC.c,mid),c:mid});candles=candles.slice(-36);}
   else candles=[{t:ft,o:mid,h:mid,l:mid,c:mid}];
-  var W=720,H=700,padT=26,padB=26,ih=H-padT-padB,plotL=10,plotR=560,bx=505,scaleX=575;
+  var box=document.getElementById('liqChart');var W=Math.max(320,Math.round(box.clientWidth||360)),H=Math.max(560,Math.round(window.innerHeight*0.7)),padT=26,padB=26,ih=H-padT-padB,plotL=8,scaleX=W-96,plotR=scaleX-6;
   // y-scale candles ke asal min/max se (padding ke saath), live price shamil
   var minP=mid,maxP=mid;
   candles.forEach(function(c){minP=Math.min(minP,c.l);maxP=Math.max(maxP,c.h);});
   var padP=(maxP-minP)*0.07||mid*0.01;minP-=padP;maxP+=padP;
   function Y(price){return padT+(maxP-price)/(maxP-minP)*ih}
-  var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:70vh;min-height:560px;display:block" preserveAspectRatio="none" role="img" aria-label="Liquidity candlestick chart">';
+  var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:"+H+"px;display:block" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Liquidity candlestick chart">';
   s+='<defs><clipPath id="liqClip"><rect x="'+plotL+'" y="'+padT+'" width="'+(plotR-plotL)+'" height="'+ih+'"/></clipPath></defs>';
   // grid + right price scale
   for(var gi=0;gi<=8;gi++){var gp=minP+(maxP-minP)*gi/8,gy=Y(gp);
     s+='<line x1="'+plotL+'" y1="'+gy+'" x2="'+scaleX+'" y2="'+gy+'" stroke="#1d2739"/>';
-    s+='<text x="'+(scaleX+8)+'" y="'+(gy+4)+'" fill="#93a0b4" font-size="13">'+fmtPrice(gp)+'</text>';}
+    s+='<text x="'+(scaleX+8)+'" y="'+(gy+4)+'" fill="#93a0b4" font-size="11">'+fmtPrice(gp)+'</text>';}
   s+='<line x1="'+scaleX+'" y1="'+padT+'" x2="'+scaleX+'" y2="'+(H-padB)+'" stroke="#33415c"/>';
   // candlesticks
   var n=Math.max(candles.length,1),slot=(plotR-plotL)/n,bw=Math.max(2,slot*0.62);
@@ -435,9 +435,9 @@ function renderLiquidity(d,force){
   s+='</g>';
   // live price line + tag on scale
   s+='<line x1="'+plotL+'" y1="'+Y(mid)+'" x2="'+scaleX+'" y2="'+Y(mid)+'" stroke="#fff" stroke-dasharray="6 5" stroke-opacity="0.75"/>';
-  s+='<rect x="'+(scaleX+2)+'" y="'+(Y(mid)-13)+'" width="104" height="26" rx="6" fill="#fff"/><text x="'+(scaleX+54)+'" y="'+(Y(mid)+4)+'" text-anchor="middle" fill="#0b0e14" font-weight="900" font-size="13">'+fmtPrice(mid)+'</text>';
+  s+='<rect x="'+(scaleX+2)+'" y="'+(Y(mid)-13)+'" width="92" height="24" rx="6" fill="#fff"/><text x="'+(scaleX+48)+'" y="'+(Y(mid)+4)+'" text-anchor="middle" fill="#0b0e14" font-weight="900" font-size="11.5">'+fmtPrice(mid)+'</text>';
   // bubbles: zoom ke hisaab se tadaad, separation se overlap nahi
-  var perSide=[3,4,5,6,8][liqZoomIdx],rBase=[66,62,58,50,42][liqZoomIdx]; function bubR(x){return 15+Math.pow(x.usd/max,0.42)*(rBase-15);}
+  var perSide=[4,6,8,10,12][liqZoomIdx],rMax=[36,35,34,31,28][liqZoomIdx]; function bubR(x){return 10+Math.sqrt(Math.max(0,x.usd/max))*(rMax-10);}
   var shown=[];
   ['buy','sell'].forEach(function(side){
     var picked=[];
@@ -457,12 +457,12 @@ function renderLiquidity(d,force){
   ['sell','buy'].forEach(function(side){
     var grp=lay.filter(function(x){return x.side===side}).sort(function(a,b){return b.usd-a.usd});
     grp.forEach(function(x,i){
-      var frac=grp.length>1?0.86-(i*(0.72/(grp.length-1))):0.72;
+      var frac=grp.length>1?0.88-(i*(0.78/(grp.length-1))):0.72;
       if(side==='buy')frac=Math.max(0.08,frac-0.055);
       var ci=Math.max(0,Math.min(n-1,Math.round(frac*(n-1))));
       x._ax=plotL+slot*(ci+0.5);
       var py=Y(x.price);
-      x._ay=py+(side==='sell'?-x._r*0.38:x._r*0.38);
+      x._ay=py+(side==='sell'?-x._r*0.55:x._r*0.55);
       x._x=x._ax;x._y=x._ay;
     });
   });
@@ -476,7 +476,7 @@ function renderLiquidity(d,force){
     var moved=false;
     for(var i=0;i<lay.length;i++)for(var j=i+1;j<lay.length;j++){
       var a=lay[i],b=lay[j],dx=b._x-a._x,dy=b._y-a._y;
-      var dist=Math.hypot(dx,dy),minD=a._r+b._r+7;
+      var dist=Math.hypot(dx,dy),minD=a._r+b._r+5;
       if(dist<minD){
         if(dist<0.01){dx=(i-j)||1;dy=0.6;dist=Math.hypot(dx,dy);}
         var push=(minD-dist)/2,ux=dx/dist,uy=dy/dist;
@@ -489,7 +489,7 @@ function renderLiquidity(d,force){
   var stillOverlap=function(){for(var i=0;i<lay.length;i++)for(var j=i+1;j<lay.length;j++){if(Math.hypot(lay[j]._x-lay[i]._x,lay[j]._y-lay[i]._y)<lay[i]._r+lay[j]._r+4)return true;}return false;};
   var shrink=0;
   while(stillOverlap()&&shrink<7){
-    lay.forEach(function(x){x._r=Math.max(13,x._r*0.9);});
+    lay.forEach(function(x){x._r=Math.max(8,x._r*0.9);});
     for(var iter2=0;iter2<80;iter2++){
       for(var i2=0;i2<lay.length;i2++)for(var j2=i2+1;j2<lay.length;j2++){
         var a2=lay[i2],b2=lay[j2],dx2=b2._x-a2._x,dy2=b2._y-a2._y,d2=Math.hypot(dx2,dy2),m2=a2._r+b2._r+6;
@@ -504,9 +504,10 @@ function renderLiquidity(d,force){
     var r=x._r,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=x._y,px=x._x,py=Math.max(padT,Math.min(H-padB,Y(x.price)));
     s+='<line x1="'+(px+r*0.7)+'" y1="'+y+'" x2="'+scaleX+'" y2="'+py+'" stroke="'+c+'" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="3 4"/>';
     s+='<circle cx="'+scaleX+'" cy="'+py+'" r="2.5" fill="'+c+'" fill-opacity="0.8"/>';
-    s+='<circle cx="'+px+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.30" stroke="'+c+'" stroke-width="2.2" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
-    s+='<text x="'+px+'" y="'+(y+5)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>42?16:r>28?13:10.5)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
-    s+='<text x="'+px+'" y="'+(y+r+15)+'" text-anchor="middle" fill="'+c+'" font-weight="800" font-size="13" style="pointer-events:none">'+fmtPrice(x.price)+' '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</text>';
+    s+='<circle cx="'+px+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.30" stroke="'+c+'" stroke-width="1.8" style="cursor:pointer" onclick="showLiqDetail('+idx+')"><title>'+(x.side==='buy'?'LIMIT BUY ':'LIMIT SELL ')+fmtPrice(x.price)+' · '+fmtUsd(x.usd)+'</title></circle>';
+    if(r>=16)s+='<text x="'+px+'" y="'+(y+4)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>28?12:10.5)+'" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
+    else s+='<text x="'+(px+r+4)+'" y="'+(y+4)+'" fill="#fff" font-weight="900" font-size="10.5" style="pointer-events:none;text-shadow:0 1px 3px #000">'+fmtUsd(x.usd)+'</text>';
+    s+='<text x="'+px+'" y="'+(y+r+12)+'" text-anchor="middle" fill="'+c+'" font-weight="700" font-size="9.5" style="pointer-events:none">'+fmtPrice(x.price)+' '+(x.dist>=0?'+':'')+x.dist.toFixed(2)+'%</text>';
   });
   s+='<text x="'+plotL+'" y="18" fill="#ff5c6c" font-weight="800" font-size="13">SELL liquidity</text>';
   s+='<text x="'+plotL+'" y="'+(H-7)+'" fill="#2fd08c" font-weight="800" font-size="13">BUY liquidity</text>';
