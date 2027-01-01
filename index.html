@@ -84,7 +84,7 @@
 
 <div id="listView">
   <h1>MEXC Scanner</h1>
-  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v19 · trendline wick touches + doji/green</div>
+  <div class="sub">MEXC Futures · 1D alerts (band candle) + 4H Trade setups (55+ score) · v20 · trendline wick touches + doji/green</div>
   <div class="meta" id="meta">Alerts load ho rahe hain…</div>
   <div class="fresh" id="fresh"></div>
 
@@ -317,24 +317,31 @@ function renderLiquidity(d){
   var mid=(asks[0].p+bids[0].p)/2, cs=(currentChart&&currentChart.contract_size)||1, coin=currentChart?currentChart.coin:'';
   function buckets(levels,side){
     var map={};
-    levels.forEach(function(x){var dist=(x.p-mid)/mid*100;var key=Math.round(dist/0.1)*0.1;if(Math.abs(key)>2)return;var k=key.toFixed(1);
+    levels.forEach(function(x){var dist=(x.p-mid)/mid*100;var key=Math.round(dist/0.25)*0.25;if(Math.abs(key)>2)return;var k=key.toFixed(1);
       if(!map[k])map[k]={dist:key,price:mid*(1+key/100),vol:0,orders:0,side:side};
       map[k].vol+=x.v;map[k].orders+=x.n;});
     return Object.keys(map).map(function(k){var b=map[k];b.qty=b.vol*cs;b.usd=b.qty*b.price;return b});
   }
   var all=buckets(bids,'buy').concat(buckets(asks,'sell'));
   var max=Math.max.apply(null,all.map(function(x){return x.usd}).concat([1]));
-  var W=720,H=560,padT=28,padB=28,ih=H-padT-padB,cx=250;
+  var W=720,H=640,padT=34,padB=34,ih=H-padT-padB,cx=190;
   var minP=mid*0.98,maxP=mid*1.02;
   function Y(price){return padT+(maxP-price)/(maxP-minP)*ih}
   var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">';
   s+='<line x1="'+cx+'" y1="'+padT+'" x2="'+cx+'" y2="'+(H-padB)+'" stroke="#263044" stroke-width="2"/>';
   s+='<line x1="30" y1="'+Y(mid)+'" x2="'+(W-30)+'" y2="'+Y(mid)+'" stroke="#fff" stroke-dasharray="7 6"/><rect x="'+(W-190)+'" y="'+(Y(mid)-15)+'" width="160" height="30" rx="8" fill="#fff"/><text x="'+(W-110)+'" y="'+(Y(mid)+5)+'" text-anchor="middle" fill="#0b0e14" font-weight="900" font-size="16">LIVE '+fmtPrice(mid)+'</text>';
-  var shown=all.slice().sort(function(a,b){return b.usd-a.usd}).slice(0,16);
+  var shown=[];
+  ['buy','sell'].forEach(function(side){
+    var picked=[];
+    all.filter(function(x){return x.side===side}).sort(function(a,b){return b.usd-a.usd}).forEach(function(x){
+      if(picked.length<5&&picked.every(function(y){return Math.abs(y.dist-x.dist)>=0.45}))picked.push(x);
+    });
+    shown=shown.concat(picked);
+  });
   var shownSet={};shown.forEach(function(x){shownSet[x.side+x.dist.toFixed(1)]=1});
   all.forEach(function(x){if(!shownSet[x.side+x.dist.toFixed(1)])s+='<circle cx="'+cx+'" cy="'+Y(x.price)+'" r="4" fill="'+(x.side==='buy'?'#2fd08c':'#ff5c6c')+'" fill-opacity="0.55"/>'});
   shown.sort(function(a,b){return a.usd-b.usd}).forEach(function(x){
-    var r=13+Math.sqrt(x.usd/max)*42,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=Y(x.price);
+    var r=16+Math.sqrt(x.usd/max)*30,c=x.side==='buy'?'#2fd08c':'#ff5c6c',y=Y(x.price);
     s+='<circle cx="'+cx+'" cy="'+y+'" r="'+r+'" fill="'+c+'" fill-opacity="0.40" stroke="'+c+'" stroke-width="2.5"/>';
     s+='<text x="'+cx+'" y="'+(y+5)+'" text-anchor="middle" fill="#fff" font-weight="900" font-size="'+(r>34?17:13)+'">'+fmtUsd(x.usd)+'</text>';
     s+='<text x="'+(cx+r+14)+'" y="'+(y-2)+'" fill="#fff" font-weight="800" font-size="16">'+fmtPrice(x.price)+' <tspan fill="#8fa0b8">('+(x.dist>=0?'+':'')+x.dist.toFixed(1)+'%)</tspan></text>';
